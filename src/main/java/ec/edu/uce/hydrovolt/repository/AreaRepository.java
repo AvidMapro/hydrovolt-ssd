@@ -1,0 +1,16 @@
+package ec.edu.uce.hydrovolt.repository;
+
+import ec.edu.uce.hydrovolt.model.Area;
+import ec.edu.uce.hydrovolt.model.enums.PrioridadArea;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+
+public interface AreaRepository extends JpaRepository<Area, Integer> {
+
+    List<Area> findByPlantaIdOrderByPrioridadAscNombreAsc(Integer plantaId);
+
+    List<Area> findByPlantaIdAndPrioridad(Integer plantaId, PrioridadArea prioridad);
+
+    boolean existsByPlantaIdAndNombreIgnoreCase(Integer plantaId, String nombre);
+}

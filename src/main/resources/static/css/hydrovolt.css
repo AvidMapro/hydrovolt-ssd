@@ -1,0 +1,36 @@
+/* HydroVolt-SSD - Estilos base */
+.semaforo-verde {
+    border-left: 6px solid #198754;
+}
+
+.semaforo-amarillo {
+    border-left: 6px solid #ffc107;
+}
+
+.semaforo-naranja {
+    border-left: 6px solid #fd7e14;
+}
+
+.semaforo-rojo {
+    border-left: 6px solid #dc3545;
+}
+
+.badge-p1 {
+    background-color: #dc3545;
+    color: #ffffff;
+}
+
+.badge-p2 {
+    background-color: #fd7e14;
+    color: #ffffff;
+}
+
+.badge-p3 {
+    background-color: #0dcaf0;
+    color: #000000;
+}
+
+.badge-p4 {
+    background-color: #6c757d;
+    color: #ffffff;
+}
