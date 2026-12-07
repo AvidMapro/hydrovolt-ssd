@@ -60,11 +60,10 @@ public class CatalogoController {
             @Valid GeneradorRequest request,
             BindingResult bindingResult,
             RedirectAttributes redirectAttributes) {
-        if (tieneErroresValidacion(bindingResult, redirectAttributes)) {
-            return REDIRECT_CATALOGO;
+        if (!tieneErroresValidacion(bindingResult, redirectAttributes)) {
+            catalogoEquiposService.crearGenerador(request);
+            redirectAttributes.addFlashAttribute(ATTR_SUCCESS, "Generador registrado correctamente en el catálogo.");
         }
-        catalogoEquiposService.crearGenerador(request);
-        redirectAttributes.addFlashAttribute(ATTR_SUCCESS, "Generador registrado correctamente en el catálogo.");
         return REDIRECT_CATALOGO;
     }
 
@@ -74,11 +73,10 @@ public class CatalogoController {
             @Valid GeneradorRequest request,
             BindingResult bindingResult,
             RedirectAttributes redirectAttributes) {
-        if (tieneErroresValidacion(bindingResult, redirectAttributes)) {
-            return REDIRECT_CATALOGO;
+        if (!tieneErroresValidacion(bindingResult, redirectAttributes)) {
+            catalogoEquiposService.actualizarGenerador(id, request);
+            redirectAttributes.addFlashAttribute(ATTR_SUCCESS, "Generador actualizado correctamente.");
         }
-        catalogoEquiposService.actualizarGenerador(id, request);
-        redirectAttributes.addFlashAttribute(ATTR_SUCCESS, "Generador actualizado correctamente.");
         return REDIRECT_CATALOGO;
     }
 
@@ -94,11 +92,10 @@ public class CatalogoController {
             @Valid UpsRequest request,
             BindingResult bindingResult,
             RedirectAttributes redirectAttributes) {
-        if (tieneErroresValidacion(bindingResult, redirectAttributes)) {
-            return REDIRECT_CATALOGO;
+        if (!tieneErroresValidacion(bindingResult, redirectAttributes)) {
+            catalogoEquiposService.crearUps(request);
+            redirectAttributes.addFlashAttribute(ATTR_SUCCESS, "UPS registrada correctamente en el catálogo.");
         }
-        catalogoEquiposService.crearUps(request);
-        redirectAttributes.addFlashAttribute(ATTR_SUCCESS, "UPS registrada correctamente en el catálogo.");
         return REDIRECT_CATALOGO;
     }
 
@@ -108,11 +105,10 @@ public class CatalogoController {
             @Valid UpsRequest request,
             BindingResult bindingResult,
             RedirectAttributes redirectAttributes) {
-        if (tieneErroresValidacion(bindingResult, redirectAttributes)) {
-            return REDIRECT_CATALOGO;
+        if (!tieneErroresValidacion(bindingResult, redirectAttributes)) {
+            catalogoEquiposService.actualizarUps(id, request);
+            redirectAttributes.addFlashAttribute(ATTR_SUCCESS, "UPS actualizada correctamente.");
         }
-        catalogoEquiposService.actualizarUps(id, request);
-        redirectAttributes.addFlashAttribute(ATTR_SUCCESS, "UPS actualizada correctamente.");
         return REDIRECT_CATALOGO;
     }
 
