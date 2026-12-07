@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::section})}">
+<head>
+    <title>Catálogo de Equipos - HydroVolt-SSD</title>
+</head>
+<body>
+<section>
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="bi bi-cpu text-primary me-2"></i>Catálogo de Generadores y Baterías (UPS)
+            </h1>
+            <p class="text-muted small mb-0">
+                Administración de modelos nominales disponibles para configuración de planta (RF-04).
+            </p>
+        </div>
+    </div>
+
+    <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="bi bi-check-circle-fill me-2"></i>
+        <span th:text="${successMessage}">Operación exitosa</span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+    </div>
+
+    <!-- ==================== SECCIÓN 1: GENERADORES DIÉSEL ==================== -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h2 class="h5 fw-bold mb-0">
+                <i class="bi bi-fuel-pump-diesel text-warning me-2"></i>Generadores Diésel
+            </h2>
+            <span class="badge bg-primary" th:text="${#lists.size(generadores) + ' modelos'}">0 modelos</span>
+        </div>
+        <div class="card-body">
+            <form th:action="@{/admin/catalogo/generadores}" method="post" class="row g-3 mb-4 p-3 bg-light rounded border">
+                <div class="col-12">
+                    <span class="fw-semibold small text-uppercase text-secondary">Registrar nuevo generador</span>
+                </div>
+                <div class="col-md-3">
+                    <label for="genMarca" class="form-label small fw-semibold">Marca</label>
+                    <input type="text" id="genMarca" name="marca" class="form-control form-control-sm"
+                           maxlength="40" placeholder="Ej. Caterpillar" required>
+                </div>
+                <div class="col-md-3">
+                    <label for="genModelo" class="form-label small fw-semibold">Modelo</label>
+                    <input type="text" id="genModelo" name="modelo" class="form-control form-control-sm"
+                           maxlength="60" placeholder="Ej. C9" required>
+                </div>
+                <div class="col-md-2">
+                    <label for="genPotencia" class="form-label small fw-semibold">Potencia (kW)</label>
+                    <input type="number" id="genPotencia" name="potenciaKw" class="form-control form-control-sm"
+                           step="0.01" min="0.01" placeholder="250.00" required>
+                </div>
+                <div class="col-md-4 d-flex align-items-end">
+                    <small class="text-muted">Consumo específico permitido: <strong>0.0300 – 0.1500</strong> gal/kWh</small>
+                </div>
+                <div class="col-md-3">
+                    <label for="genC50" class="form-label small fw-semibold">Consumo 50 % (gal/kWh)</label>
+                    <input type="number" id="genC50" name="consumoGalKwh50" class="form-control form-control-sm"
+                           step="0.0001" min="0.0300" max="0.1500" placeholder="0.0780" required>
+                </div>
+                <div class="col-md-3">
+                    <label for="genC75" class="form-label small fw-semibold">Consumo 75 % (gal/kWh)</label>
+                    <input type="number" id="genC75" name="consumoGalKwh75" class="form-control form-control-sm"
+                           step="0.0001" min="0.0300" max="0.1500" placeholder="0.0720" required>
+                </div>
+                <div class="col-md-3">
+                    <label for="genC100" class="form-label small fw-semibold">Consumo 100 % (gal/kWh)</label>
+                    <input type="number" id="genC100" name="consumoGalKwh100" class="form-control form-control-sm"
+                           step="0.0001" min="0.0300" max="0.1500" placeholder="0.0700" required>
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary btn-sm w-100">
+                        <i class="bi bi-plus-circle me-1"></i>Agregar Generador
+                    </button>
+                </div>
+            </form>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                    <tr>
+                        <th>Marca</th>
+                        <th>Modelo</th>
+                        <th class="text-end">Potencia (kW)</th>
+                        <th class="text-end">50 % (gal/kWh)</th>
+                        <th class="text-end">75 % (gal/kWh)</th>
+                        <th class="text-end">100 % (gal/kWh)</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(generadores)}">
+                        <td colspan="7" class="text-center text-muted py-3">No hay generadores registrados.</td>
+                    </tr>
+                    <tr th:each="gen : ${generadores}">
+                        <td class="fw-semibold" th:text="${gen.marca}">Caterpillar</td>
+                        <td th:text="${gen.modelo}">C9</td>
+                        <td class="text-end" th:text="${#numbers.formatDecimal(gen.potenciaKw, 1, 2)}">250.00</td>
+                        <td class="text-end" th:text="${#numbers.formatDecimal(gen.consumoGalKwh50, 1, 4)}">0.0780</td>
+                        <td class="text-end" th:text="${#numbers.formatDecimal(gen.consumoGalKwh75, 1, 4)}">0.0720</td>
+                        <td class="text-end" th:text="${#numbers.formatDecimal(gen.consumoGalKwh100, 1, 4)}">0.0700</td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1">
+                                <button type="button"
+                                        class="btn btn-outline-secondary btn-sm"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#modalEditarGenerador"
+                                        th:data-id="${gen.id}"
+                                        th:data-marca="${gen.marca}"
+                                        th:data-modelo="${gen.modelo}"
+                                        th:data-potencia="${gen.potenciaKw}"
+                                        th:data-c50="${gen.consumoGalKwh50}"
+                                        th:data-c75="${gen.consumoGalKwh75}"
+                                        th:data-c100="${gen.consumoGalKwh100}">
+                                    <i class="bi bi-pencil-square"></i> Editar
+                                </button>
+                                <form th:action="@{/admin/catalogo/generadores/{id}/eliminar(id=${gen.id})}"
+                                      method="post"
+                                      class="d-inline"
+                                      onsubmit="return confirm('¿Desea eliminar este generador del catálogo?');">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                                        <i class="bi bi-trash"></i> Eliminar
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== SECCIÓN 2: BATERÍAS UPS ==================== -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h2 class="h5 fw-bold mb-0">
+                <i class="bi bi-battery-charging text-success me-2"></i>Baterías de Respaldo (UPS)
+            </h2>
+            <span class="badge bg-success" th:text="${#lists.size(upsList) + ' modelos'}">0 modelos</span>
+        </div>
+        <div class="card-body">
+            <form th:action="@{/admin/catalogo/ups}" method="post" class="row g-3 mb-4 p-3 bg-light rounded border">
+                <div class="col-12">
+                    <span class="fw-semibold small text-uppercase text-secondary">Registrar nueva UPS</span>
+                </div>
+                <div class="col-md-3">
+                    <label for="upsMarca" class="form-label small fw-semibold">Marca</label>
+                    <input type="text" id="upsMarca" name="marca" class="form-control form-control-sm"
+                           maxlength="40" placeholder="Ej. APC" required>
+                </div>
+                <div class="col-md-3">
+                    <label for="upsModelo" class="form-label small fw-semibold">Modelo</label>
+                    <input type="text" id="upsModelo" name="modelo" class="form-control form-control-sm"
+                           maxlength="60" placeholder="Ej. Smart-UPS SRT" required>
+                </div>
+                <div class="col-md-2">
+                    <label for="upsCapacidad" class="form-label small fw-semibold">Capacidad (Wh)</label>
+                    <input type="number" id="upsCapacidad" name="capacidadWh" class="form-control form-control-sm"
+                           step="0.01" min="0.01" placeholder="10000.00" required>
+                </div>
+                <div class="col-md-2">
+                    <label for="upsEficiencia" class="form-label small fw-semibold">Eficiencia (0.50–0.99)</label>
+                    <input type="number" id="upsEficiencia" name="eficiencia" class="form-control form-control-sm"
+                           step="0.01" min="0.50" max="0.99" placeholder="0.92" required>
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button type="submit" class="btn btn-success btn-sm w-100">
+                        <i class="bi bi-plus-circle me-1"></i>Agregar UPS
+                    </button>
+                </div>
+            </form>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                    <tr>
+                        <th>Marca</th>
+                        <th>Modelo</th>
+                        <th class="text-end">Capacidad (Wh)</th>
+                        <th class="text-end">Eficiencia</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(upsList)}">
+                        <td colspan="5" class="text-center text-muted py-3">No hay baterías UPS registradas.</td>
+                    </tr>
+                    <tr th:each="ups : ${upsList}">
+                        <td class="fw-semibold" th:text="${ups.marca}">APC</td>
+                        <td th:text="${ups.modelo}">Smart-UPS SRT</td>
+                        <td class="text-end" th:text="${#numbers.formatDecimal(ups.capacidadWh, 1, 2)}">10000.00</td>
+                        <td class="text-end" th:text="${#numbers.formatDecimal(ups.eficiencia, 1, 2)}">0.92</td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1">
+                                <button type="button"
+                                        class="btn btn-outline-secondary btn-sm"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#modalEditarUps"
+                                        th:data-id="${ups.id}"
+                                        th:data-marca="${ups.marca}"
+                                        th:data-modelo="${ups.modelo}"
+                                        th:data-capacidad="${ups.capacidadWh}"
+                                        th:data-eficiencia="${ups.eficiencia}">
+                                    <i class="bi bi-pencil-square"></i> Editar
+                                </button>
+                                <form th:action="@{/admin/catalogo/ups/{id}/eliminar(id=${ups.id})}"
+                                      method="post"
+                                      class="d-inline"
+                                      onsubmit="return confirm('¿Desea eliminar esta UPS del catálogo?');">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                                        <i class="bi bi-trash"></i> Eliminar
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Editar Generador -->
+    <div class="modal fade" id="modalEditarGenerador" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <form id="formEditarGenerador" th:action="@{/admin/catalogo/generadores/0}" method="post"
+                  th:data-base-action="@{/admin/catalogo/generadores/}" class="modal-content">
+                <div class="modal-header">
+                    <h3 class="modal-title h5 fw-bold">Editar Generador</h3>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body row g-3">
+                    <div class="col-md-6">
+                        <label for="editGenMarca" class="form-label small fw-semibold">Marca</label>
+                        <input type="text" id="editGenMarca" name="marca" class="form-control" maxlength="40" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editGenModelo" class="form-label small fw-semibold">Modelo</label>
+                        <input type="text" id="editGenModelo" name="modelo" class="form-control" maxlength="60" required>
+                    </div>
+                    <div class="col-12">
+                        <label for="editGenPotencia" class="form-label small fw-semibold">Potencia (kW)</label>
+                        <input type="number" id="editGenPotencia" name="potenciaKw" class="form-control"
+                               step="0.01" min="0.01" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="editGenC50" class="form-label small fw-semibold">50 % (gal/kWh)</label>
+                        <input type="number" id="editGenC50" name="consumoGalKwh50" class="form-control"
+                               step="0.0001" min="0.0300" max="0.1500" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="editGenC75" class="form-label small fw-semibold">75 % (gal/kWh)</label>
+                        <input type="number" id="editGenC75" name="consumoGalKwh75" class="form-control"
+                               step="0.0001" min="0.0300" max="0.1500" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="editGenC100" class="form-label small fw-semibold">100 % (gal/kWh)</label>
+                        <input type="number" id="editGenC100" name="consumoGalKwh100" class="form-control"
+                               step="0.0001" min="0.0300" max="0.1500" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary btn-sm">Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Editar UPS -->
+    <div class="modal fade" id="modalEditarUps" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <form id="formEditarUps" th:action="@{/admin/catalogo/ups/0}" method="post"
+                  th:data-base-action="@{/admin/catalogo/ups/}" class="modal-content">
+                <div class="modal-header">
+                    <h3 class="modal-title h5 fw-bold">Editar Batería UPS</h3>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body row g-3">
+                    <div class="col-md-6">
+                        <label for="editUpsMarca" class="form-label small fw-semibold">Marca</label>
+                        <input type="text" id="editUpsMarca" name="marca" class="form-control" maxlength="40" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editUpsModelo" class="form-label small fw-semibold">Modelo</label>
+                        <input type="text" id="editUpsModelo" name="modelo" class="form-control" maxlength="60" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editUpsCapacidad" class="form-label small fw-semibold">Capacidad (Wh)</label>
+                        <input type="number" id="editUpsCapacidad" name="capacidadWh" class="form-control"
+                               step="0.01" min="0.01" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editUpsEficiencia" class="form-label small fw-semibold">Eficiencia (0.50–0.99)</label>
+                        <input type="number" id="editUpsEficiencia" name="eficiencia" class="form-control"
+                               step="0.01" min="0.50" max="0.99" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success btn-sm">Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const modalGen = document.getElementById('modalEditarGenerador');
+            if (modalGen) {
+                modalGen.addEventListener('show.bs.modal', (event) => {
+                    const btn = event.relatedTarget;
+                    const form = document.getElementById('formEditarGenerador');
+                    form.action = form.dataset.baseAction + btn.dataset.id;
+                    document.getElementById('editGenMarca').value = btn.dataset.marca;
+                    document.getElementById('editGenModelo').value = btn.dataset.modelo;
+                    document.getElementById('editGenPotencia').value = btn.dataset.potencia;
+                    document.getElementById('editGenC50').value = btn.dataset.c50;
+                    document.getElementById('editGenC75').value = btn.dataset.c75;
+                    document.getElementById('editGenC100').value = btn.dataset.c100;
+                });
+            }
+
+            const modalUps = document.getElementById('modalEditarUps');
+            if (modalUps) {
+                modalUps.addEventListener('show.bs.modal', (event) => {
+                    const btn = event.relatedTarget;
+                    const form = document.getElementById('formEditarUps');
+                    form.action = form.dataset.baseAction + btn.dataset.id;
+                    document.getElementById('editUpsMarca').value = btn.dataset.marca;
+                    document.getElementById('editUpsModelo').value = btn.dataset.modelo;
+                    document.getElementById('editUpsCapacidad').value = btn.dataset.capacidad;
+                    document.getElementById('editUpsEficiencia').value = btn.dataset.eficiencia;
+                });
+            }
+        });
+    </script>
+</section>
+</body>
+</html>
