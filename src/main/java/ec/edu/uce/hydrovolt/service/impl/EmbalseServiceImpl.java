@@ -20,8 +20,9 @@ import ec.edu.uce.hydrovolt.repository.CurvaAlturaVolumenRepository;
 import ec.edu.uce.hydrovolt.repository.EmbalseRepository;
 import ec.edu.uce.hydrovolt.repository.LecturaEmbalseRepository;
 import ec.edu.uce.hydrovolt.service.EmbalseService;
-import ec.edu.uce.hydrovolt.service.OpenMeteoClient;
 import ec.edu.uce.hydrovolt.service.SemaforoService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -45,13 +46,30 @@ import java.time.format.DateTimeParseException;
 
 @Service
 public class EmbalseServiceImpl implements EmbalseService {
+    private static final Logger LOGGER =
+            LoggerFactory.getLogger(EmbalseServiceImpl.class);
     private static final int ESCALA_VOLUMEN = 3;
     private static final int ESCALA_INTERMEDIA = 12;
+    private static final int MAX_LECTURAS_CSV = 1000;
+    private static final long MAX_TAMANO_CSV_BYTES = 1024L * 1024L;
+    private static final BigDecimal FACTOR_PERDIDA_DIARIA =
+            new BigDecimal("0.0864");
+    private static final BigDecimal DIAS_RECUPERACION =
+            new BigDecimal("999.00");
+    private static final BigDecimal MAX_DIAS_RESERVA =
+            new BigDecimal("9999.99");
+    private static final BigDecimal MAX_CAUDAL =
+            new BigDecimal("999999.99");
+    private static final BigDecimal MAX_PERDIDA_DIARIA =
+            new BigDecimal("9999.9999");
+    private static final BigDecimal LLUVIA_PROVISIONAL =
+            new BigDecimal("0.00");
+    private static final String ENCABEZADO_CSV_ESPERADO =
+            "fecha,cota_msnm,caudal_entrada_m3s,caudal_salida_m3s";
 
     private final EmbalseRepository embalseRepository;
     private final CurvaAlturaVolumenRepository curvaRepository;
     private final LecturaEmbalseRepository lecturaEmbalseRepository;
-    private final OpenMeteoClient openMeteoClient;
     private final SemaforoService semaforoService;
     private final UsuarioRepository usuarioRepository;
     private final AuditoriaService auditoriaService;
@@ -60,14 +78,12 @@ public class EmbalseServiceImpl implements EmbalseService {
             EmbalseRepository embalseRepository,
             CurvaAlturaVolumenRepository curvaRepository,
             LecturaEmbalseRepository lecturaEmbalseRepository,
-            OpenMeteoClient openMeteoClient,
             SemaforoService semaforoService,
             UsuarioRepository usuarioRepository,
             AuditoriaService auditoriaService) {
         this.embalseRepository = embalseRepository;
         this.curvaRepository = curvaRepository;
         this.lecturaEmbalseRepository = lecturaEmbalseRepository;
-        this.openMeteoClient = openMeteoClient;
         this.semaforoService = semaforoService;
         this.usuarioRepository = usuarioRepository;
         this.auditoriaService = auditoriaService;
@@ -86,11 +102,17 @@ public class EmbalseServiceImpl implements EmbalseService {
             Integer embalseId, BigDecimal cotaMsnm) {
 
         Embalse embalse = buscarEmbalse(embalseId);
+        return calcularAguaUtilInterno(embalse, cotaMsnm);
+    }
+
+    private BigDecimal calcularAguaUtilInterno(
+            Embalse embalse, BigDecimal cotaMsnm) {
+
         validarCotaOperativa(embalse, cotaMsnm);
 
         List<CurvaAlturaVolumen> curva =
                 curvaRepository.findByEmbalseIdOrderByCotaMsnmAsc(
-                        embalseId);
+                        embalse.getId());
 
         validarRangoCurva(curva, cotaMsnm);
 
@@ -205,7 +227,7 @@ public class EmbalseServiceImpl implements EmbalseService {
         validarCaudal(caudalSalida, "salida");
 
         return caudalSalida.subtract(caudalEntrada)
-                .multiply(new BigDecimal("0.0864"));
+                .multiply(FACTOR_PERDIDA_DIARIA);
     }
 
     BigDecimal calcularDiasReserva(
@@ -223,13 +245,13 @@ public class EmbalseServiceImpl implements EmbalseService {
         }
 
         if (perdidaDiaria.signum() <= 0) {
-            return new BigDecimal("999.00");
+            return DIAS_RECUPERACION;
         }
 
         BigDecimal dias = aguaUtil.divide(
                 perdidaDiaria, 2, RoundingMode.HALF_UP);
 
-        if (dias.compareTo(new BigDecimal("9999.99")) > 0) {
+        if (dias.compareTo(MAX_DIAS_RESERVA) > 0) {
             throw new BusinessValidationException(
                     "Los dias de reserva superan el limite de almacenamiento");
         }
@@ -247,8 +269,7 @@ public class EmbalseServiceImpl implements EmbalseService {
         }
 
         if (caudal.stripTrailingZeros().scale() > 2
-                || caudal.compareTo(
-                        new BigDecimal("999999.99")) > 0) {
+                || caudal.compareTo(MAX_CAUDAL) > 0) {
             throw new BusinessValidationException(
                     "El caudal de " + tipo
                             + " supera la precision permitida");
@@ -266,10 +287,18 @@ public class EmbalseServiceImpl implements EmbalseService {
 
         Embalse embalse = buscarEmbalse(request.embalseId());
 
+        return registrarLecturaInterna(responsable, embalse, request);
+    }
+
+    private SemaforoResumenDto registrarLecturaInterna(
+            Usuario responsable,
+            Embalse embalse,
+            LecturaEmbalseRequest request) {
+
+        validarSolicitudLectura(request);
         validarLecturaDuplicada(request);
 
-        LecturaEmbalse lectura = construirLectura(
-                embalse, request);
+        LecturaEmbalse lectura = construirLectura(embalse, request);
 
         LecturaEmbalse guardada = guardarLectura(lectura);
 
@@ -326,8 +355,8 @@ public class EmbalseServiceImpl implements EmbalseService {
             Embalse embalse,
             LecturaEmbalseRequest request) {
 
-        BigDecimal aguaUtil = calcularAguaUtil(
-                embalse.getId(), request.cotaMsnm());
+        BigDecimal aguaUtil = calcularAguaUtilInterno(
+                embalse, request.cotaMsnm());
 
         BigDecimal perdida = calcularPerdidaDiaria(
                 request.caudalEntradaM3s(),
@@ -358,7 +387,7 @@ public class EmbalseServiceImpl implements EmbalseService {
         lectura.setColorSemaforo(regla.getColor());
 
         // Valor provisional hasta implementar Open-Meteo.
-        lectura.setLluvia7dMm(new BigDecimal("0.00"));
+        lectura.setLluvia7dMm(LLUVIA_PROVISIONAL);
         lectura.setLluviaEstimada(true);
 
         return lectura;
@@ -367,8 +396,7 @@ public class EmbalseServiceImpl implements EmbalseService {
     private void validarPrecisionPerdida(
             BigDecimal perdida) {
 
-        if (perdida.abs().compareTo(
-                new BigDecimal("9999.9999")) > 0) {
+        if (perdida.abs().compareTo(MAX_PERDIDA_DIARIA) > 0) {
 
             throw new BusinessValidationException(
                     "La perdida diaria supera el limite de almacenamiento");
@@ -381,6 +409,7 @@ public class EmbalseServiceImpl implements EmbalseService {
         try {
             return lecturaEmbalseRepository.saveAndFlush(lectura);
         } catch (DataIntegrityViolationException ex) {
+            LOGGER.warn("Restriccion de integridad al guardar lectura de embalse", ex);
             throw new BusinessValidationException(
                     "No se pudo guardar la lectura por una restriccion de datos");
         }
@@ -446,8 +475,8 @@ public class EmbalseServiceImpl implements EmbalseService {
     public List<SemaforoResumenDto> importarCsv(
             Integer embalseId, MultipartFile archivoCsv) {
 
-        obtenerAdministradorActual();
-        buscarEmbalse(embalseId);
+        Usuario responsable = obtenerAdministradorActual();
+        Embalse embalse = buscarEmbalse(embalseId);
         validarArchivoCsv(archivoCsv);
 
         List<LecturaEmbalseRequest> solicitudes =
@@ -456,7 +485,8 @@ public class EmbalseServiceImpl implements EmbalseService {
         List<SemaforoResumenDto> resultados = new ArrayList<>();
 
         for (LecturaEmbalseRequest solicitud : solicitudes) {
-            resultados.add(registrarLectura(solicitud));
+            resultados.add(
+                    registrarLecturaInterna(responsable, embalse, solicitud));
         }
 
         return List.copyOf(resultados);
@@ -478,7 +508,7 @@ public class EmbalseServiceImpl implements EmbalseService {
                     "El archivo debe tener extension CSV");
         }
 
-        if (archivo.getSize() > 1024L * 1024L) {
+        if (archivo.getSize() > MAX_TAMANO_CSV_BYTES) {
             throw new BusinessValidationException(
                     "El archivo CSV no debe superar 1 MB");
         }
@@ -507,7 +537,7 @@ public class EmbalseServiceImpl implements EmbalseService {
                     continue;
                 }
 
-                if (solicitudes.size() >= 1000) {
+                if (solicitudes.size() >= MAX_LECTURAS_CSV) {
                     throw new BusinessValidationException(
                             "El CSV admite un maximo de 1000 lecturas");
                 }
@@ -526,6 +556,7 @@ public class EmbalseServiceImpl implements EmbalseService {
             }
 
         } catch (IOException ex) {
+            LOGGER.warn("Error al leer el archivo CSV en formato UTF-8", ex);
             throw new BusinessValidationException(
                     "No se pudo leer el archivo CSV en formato UTF-8");
         }
@@ -540,9 +571,6 @@ public class EmbalseServiceImpl implements EmbalseService {
 
     private void validarEncabezadoCsv(String encabezado) {
 
-        String esperado =
-                "fecha,cota_msnm,caudal_entrada_m3s,caudal_salida_m3s";
-
         if (encabezado == null) {
             throw new BusinessValidationException(
                     "El archivo CSV esta vacio");
@@ -552,10 +580,10 @@ public class EmbalseServiceImpl implements EmbalseService {
                 .replace("\uFEFF", "")
                 .trim();
 
-        if (!esperado.equals(normalizado)) {
+        if (!ENCABEZADO_CSV_ESPERADO.equals(normalizado)) {
             throw new BusinessValidationException(
                     "Encabezado CSV incorrecto. Se esperaba: "
-                            + esperado);
+                            + ENCABEZADO_CSV_ESPERADO);
         }
     }
 
@@ -579,6 +607,7 @@ public class EmbalseServiceImpl implements EmbalseService {
                     new BigDecimal(columnas[3].trim()));
 
         } catch (DateTimeParseException | NumberFormatException ex) {
+            LOGGER.debug("Dato invalido en linea {} del CSV", numeroLinea, ex);
             throw new BusinessValidationException(
                     "Fecha o valor numerico invalido en la linea "
                             + numeroLinea);

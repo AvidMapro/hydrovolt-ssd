@@ -482,4 +482,39 @@ class UsuarioServiceImplTest {
         verify(usuarioRepository, never()).save(any(Usuario.class));
         verifyNoInteractions(passwordEncoder, auditoriaService);
     }
+
+    @Test
+    void debeListarPlantasOrdenadasPorNombre() {
+
+        Planta planta = new Planta();
+        planta.setId(1);
+        planta.setNombre("Planta Agroindustrial Lacteos del Pichincha S.A.");
+
+        when(plantaRepository.findAll(Sort.by(Sort.Direction.ASC, "nombre")))
+                .thenReturn(List.of(planta));
+
+        List<Planta> resultado = usuarioService.listarPlantas();
+
+        assertEquals(1, resultado.size());
+        assertEquals("Planta Agroindustrial Lacteos del Pichincha S.A.",
+                resultado.getFirst().getNombre());
+    }
+
+    @Test
+    void debeRechazarUsernameNuloYPasswordNula() {
+
+        UsuarioCreateRequest sinUsername = new UsuarioCreateRequest(
+                null, PASSWORD, RolUsuario.ADMIN, null
+        );
+        UsuarioCreateRequest sinPassword = new UsuarioCreateRequest(
+                "admin.nuevo", null, RolUsuario.ADMIN, null
+        );
+
+        assertThrows(IllegalArgumentException.class,
+                () -> usuarioService.crearUsuario(sinUsername));
+        assertThrows(IllegalArgumentException.class,
+                () -> usuarioService.crearUsuario(sinPassword));
+
+        verifyNoInteractions(usuarioRepository, passwordEncoder, auditoriaService);
+    }
 }

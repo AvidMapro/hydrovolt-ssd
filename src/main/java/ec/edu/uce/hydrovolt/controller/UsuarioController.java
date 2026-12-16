@@ -69,16 +69,14 @@ public class UsuarioController {
                     ATTR_ERROR,
                     "Verifique los campos obligatorios y los datos ingresados."
             );
+        } else {
+            usuarioService.crearUsuario(request);
 
-            return REDIRECT_USUARIOS;
+            redirectAttributes.addFlashAttribute(
+                    ATTR_EXITO,
+                    "Usuario registrado correctamente."
+            );
         }
-
-        usuarioService.crearUsuario(request);
-
-        redirectAttributes.addFlashAttribute(
-                ATTR_EXITO,
-                "Usuario registrado correctamente."
-        );
 
         return REDIRECT_USUARIOS;
     }

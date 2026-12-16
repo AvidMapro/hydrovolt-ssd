@@ -24,11 +24,14 @@ import java.time.LocalDate;
 import ec.edu.uce.hydrovolt.repository.CurvaAlturaVolumenRepository;
 import ec.edu.uce.hydrovolt.repository.EmbalseRepository;
 import ec.edu.uce.hydrovolt.repository.LecturaEmbalseRepository;
-import ec.edu.uce.hydrovolt.service.OpenMeteoClient;
 import ec.edu.uce.hydrovolt.service.SemaforoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -37,11 +40,14 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -57,9 +63,6 @@ class EmbalseServiceImplTest {
 
     @Mock
     private LecturaEmbalseRepository lecturaEmbalseRepository;
-
-    @Mock
-    private OpenMeteoClient openMeteoClient;
 
     @Mock
     private SemaforoService semaforoService;
@@ -98,98 +101,54 @@ class EmbalseServiceImplTest {
         verify(embalseRepository).findAll(orden);
     }
 
-    @Test
-    void debeCalcularVolumenMinimoMazar() {
+    @ParameterizedTest
+    @CsvSource({
+            "2115, 0.000",
+            "2130, 101.000",
+            "2132.50, 122.750",
+            "2153, 310.000"
+    })
+    void debeCalcularVolumenMazar(String cota, String volumenEsperado) {
         prepararMazar();
 
-        assertEquals(new BigDecimal("0.000"),
-                service.calcularAguaUtil(
-                        1, new BigDecimal("2115")));
+        assertEquals(new BigDecimal(volumenEsperado),
+                service.calcularAguaUtil(1, new BigDecimal(cota)));
     }
 
-    @Test
-    void debeObtenerVolumenExactoMazar() {
-        prepararMazar();
-
-        assertEquals(new BigDecimal("101.000"),
-                service.calcularAguaUtil(
-                        1, new BigDecimal("2130")));
-    }
-
-    @Test
-    void debeInterpolarVolumenMazar() {
-        prepararMazar();
-
-        assertEquals(new BigDecimal("122.750"),
-                service.calcularAguaUtil(
-                        1, new BigDecimal("2132.50")));
-    }
-
-    @Test
-    void debeCalcularVolumenMaximoMazar() {
-        prepararMazar();
-
-        assertEquals(new BigDecimal("310.000"),
-                service.calcularAguaUtil(
-                        1, new BigDecimal("2153")));
-    }
-
-    @Test
-    void debeCalcularVolumenMinimoAmaluza() {
+    @ParameterizedTest
+    @CsvSource({
+            "1978, 0.000",
+            "1984, 39.500",
+            "1985.50, 51.750",
+            "1991, 100.000"
+    })
+    void debeCalcularVolumenAmaluza(String cota, String volumenEsperado) {
         prepararAmaluza();
 
-        assertEquals(new BigDecimal("0.000"),
-                service.calcularAguaUtil(
-                        2, new BigDecimal("1978")));
-    }
-
-    @Test
-    void debeObtenerVolumenExactoAmaluza() {
-        prepararAmaluza();
-
-        assertEquals(new BigDecimal("39.500"),
-                service.calcularAguaUtil(
-                        2, new BigDecimal("1984")));
-    }
-
-    @Test
-    void debeInterpolarVolumenAmaluza() {
-        prepararAmaluza();
-
-        assertEquals(new BigDecimal("51.750"),
-                service.calcularAguaUtil(
-                        2, new BigDecimal("1985.50")));
-    }
-
-    @Test
-    void debeCalcularVolumenMaximoAmaluza() {
-        prepararAmaluza();
-
-        assertEquals(new BigDecimal("100.000"),
-                service.calcularAguaUtil(
-                        2, new BigDecimal("1991")));
+        assertEquals(new BigDecimal(volumenEsperado),
+                service.calcularAguaUtil(2, new BigDecimal(cota)));
     }
 
     @Test
     void debeRechazarCotaInferiorAlMinimo() {
+        BigDecimal cota = new BigDecimal("2114");
         when(embalseRepository.findById(1))
                 .thenReturn(Optional.of(mazar));
 
         assertThrows(BusinessValidationException.class,
-                () -> service.calcularAguaUtil(
-                        1, new BigDecimal("2114")));
+                () -> service.calcularAguaUtil(1, cota));
 
         verifyNoInteractions(curvaRepository);
     }
 
     @Test
     void debeRechazarCotaSuperiorAlMaximo() {
+        BigDecimal cota = new BigDecimal("1992");
         when(embalseRepository.findById(2))
                 .thenReturn(Optional.of(amaluza));
 
         assertThrows(BusinessValidationException.class,
-                () -> service.calcularAguaUtil(
-                        2, new BigDecimal("1992")));
+                () -> service.calcularAguaUtil(2, cota));
 
         verifyNoInteractions(curvaRepository);
     }
@@ -207,36 +166,39 @@ class EmbalseServiceImplTest {
 
     @Test
     void debeRechazarEmbalseInexistente() {
+        BigDecimal cota = new BigDecimal("2130");
         when(embalseRepository.findById(99))
                 .thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class,
-                () -> service.calcularAguaUtil(
-                        99, new BigDecimal("2130")));
+                () -> service.calcularAguaUtil(99, cota));
 
         verifyNoInteractions(curvaRepository);
     }
 
     @Test
     void debeRechazarIdNulo() {
+        BigDecimal cota = new BigDecimal("2130");
+
         assertThrows(BusinessValidationException.class,
-                () -> service.calcularAguaUtil(
-                        null, new BigDecimal("2130")));
+                () -> service.calcularAguaUtil(null, cota));
 
         verifyNoInteractions(embalseRepository, curvaRepository);
     }
 
     @Test
     void debeRechazarIdInvalido() {
+        BigDecimal cota = new BigDecimal("2130");
+
         assertThrows(BusinessValidationException.class,
-                () -> service.calcularAguaUtil(
-                        0, new BigDecimal("2130")));
+                () -> service.calcularAguaUtil(0, cota));
 
         verifyNoInteractions(embalseRepository, curvaRepository);
     }
 
     @Test
     void debeRechazarCurvaVacia() {
+        BigDecimal cota = new BigDecimal("2130");
         when(embalseRepository.findById(1))
                 .thenReturn(Optional.of(mazar));
 
@@ -245,12 +207,12 @@ class EmbalseServiceImplTest {
                 .thenReturn(List.of());
 
         assertThrows(BusinessValidationException.class,
-                () -> service.calcularAguaUtil(
-                        1, new BigDecimal("2130")));
+                () -> service.calcularAguaUtil(1, cota));
     }
 
     @Test
     void debeRechazarCurvaConUnSoloPunto() {
+        BigDecimal cota = new BigDecimal("2130");
         when(embalseRepository.findById(1))
                 .thenReturn(Optional.of(mazar));
 
@@ -260,12 +222,12 @@ class EmbalseServiceImplTest {
                         crearPunto(mazar, "2130", "101")));
 
         assertThrows(BusinessValidationException.class,
-                () -> service.calcularAguaUtil(
-                        1, new BigDecimal("2130")));
+                () -> service.calcularAguaUtil(1, cota));
     }
 
     @Test
     void debeRechazarCotaFueraDeLaCurva() {
+        BigDecimal cota = new BigDecimal("2140");
         when(embalseRepository.findById(1))
                 .thenReturn(Optional.of(mazar));
 
@@ -276,12 +238,12 @@ class EmbalseServiceImplTest {
                         crearPunto(mazar, "2130", "101.000")));
 
         assertThrows(BusinessValidationException.class,
-                () -> service.calcularAguaUtil(
-                        1, new BigDecimal("2140")));
+                () -> service.calcularAguaUtil(1, cota));
     }
 
     @Test
     void debeRechazarCurvaConVolumenDecreciente() {
+        BigDecimal cota = new BigDecimal("2132.50");
         when(embalseRepository.findById(1))
                 .thenReturn(Optional.of(mazar));
 
@@ -292,8 +254,7 @@ class EmbalseServiceImplTest {
                         crearPunto(mazar, "2135", "90.000")));
 
         assertThrows(BusinessValidationException.class,
-                () -> service.calcularAguaUtil(
-                        1, new BigDecimal("2132.50")));
+                () -> service.calcularAguaUtil(1, cota));
     }
 
     @Test
@@ -359,96 +320,67 @@ class EmbalseServiceImplTest {
         assertEquals(0, resultado.signum());
     }
 
-    @Test
-    void debeCalcularDiasReservaMazar() {
-        BigDecimal resultado = service.calcularDiasReserva(
-                new BigDecimal("122.750"),
-                new BigDecimal("8.6400"));
+    @ParameterizedTest
+    @CsvSource({
+            "122.750, 8.6400, 14.21",
+            "51.750, 8.6400, 5.99",
+            "122.750, -8.6400, 999.00",
+            "122.750, 0, 999.00",
+            "0, 8.6400, 0.00"
+    })
+    void debeCalcularDiasReserva(
+            String aguaUtil, String perdidaDiaria, String esperado) {
 
-        assertEquals(new BigDecimal("14.21"), resultado);
+        BigDecimal resultado = service.calcularDiasReserva(
+                new BigDecimal(aguaUtil),
+                new BigDecimal(perdidaDiaria));
+
+        assertEquals(new BigDecimal(esperado), resultado);
     }
 
-    @Test
-    void debeCalcularDiasReservaAmaluza() {
-        BigDecimal resultado = service.calcularDiasReserva(
-                new BigDecimal("51.750"),
-                new BigDecimal("8.6400"));
+    @ParameterizedTest
+    @MethodSource("caudalesInvalidos")
+    void debeRechazarCaudalesInvalidos(
+            BigDecimal entrada, BigDecimal salida) {
 
-        assertEquals(new BigDecimal("5.99"), resultado);
-    }
-
-    @Test
-    void debeRetornar999CuandoEntradaSuperaSalida() {
-        BigDecimal resultado = service.calcularDiasReserva(
-                new BigDecimal("122.750"),
-                new BigDecimal("-8.6400"));
-
-        assertEquals(new BigDecimal("999.00"), resultado);
-    }
-
-    @Test
-    void debeRetornar999CuandoCaudalesSonIguales() {
-        BigDecimal resultado = service.calcularDiasReserva(
-                new BigDecimal("122.750"),
-                BigDecimal.ZERO);
-
-        assertEquals(new BigDecimal("999.00"), resultado);
-    }
-
-    @Test
-    void debeRetornarCeroCuandoNoExisteAguaUtil() {
-        BigDecimal resultado = service.calcularDiasReserva(
-                BigDecimal.ZERO,
-                new BigDecimal("8.6400"));
-
-        assertEquals(new BigDecimal("0.00"), resultado);
-    }
-
-    @Test
-    void debeRechazarCaudalEntradaNegativo() {
         assertThrows(BusinessValidationException.class,
-                () -> service.calcularPerdidaDiaria(
-                        new BigDecimal("-1"),
-                        new BigDecimal("100")));
+                () -> service.calcularPerdidaDiaria(entrada, salida));
     }
 
-    @Test
-    void debeRechazarCaudalSalidaNegativo() {
-        assertThrows(BusinessValidationException.class,
-                () -> service.calcularPerdidaDiaria(
-                        new BigDecimal("100"),
-                        new BigDecimal("-1")));
-    }
-
-    @Test
-    void debeRechazarCaudalNulo() {
-        assertThrows(BusinessValidationException.class,
-                () -> service.calcularPerdidaDiaria(
-                        null, BigDecimal.ZERO));
-    }
-
-    @Test
-    void debeRechazarCaudalConPrecisionInvalida() {
-        assertThrows(BusinessValidationException.class,
-                () -> service.calcularPerdidaDiaria(
-                        new BigDecimal("100.123"),
-                        new BigDecimal("200")));
+    private static Stream<Arguments> caudalesInvalidos() {
+        return Stream.of(
+                Arguments.of(new BigDecimal("-1"), new BigDecimal("100")),
+                Arguments.of(new BigDecimal("100"), new BigDecimal("-1")),
+                Arguments.of(null, BigDecimal.ZERO),
+                Arguments.of(new BigDecimal("100.123"), new BigDecimal("200")),
+                Arguments.of(new BigDecimal("1000000.00"), new BigDecimal("200"))
+        );
     }
 
     @Test
     void debeRechazarVolumenUtilNegativo() {
+        BigDecimal volumen = new BigDecimal("-1");
+        BigDecimal perdida = new BigDecimal("8.6400");
+
         assertThrows(BusinessValidationException.class,
-                () -> service.calcularDiasReserva(
-                        new BigDecimal("-1"),
-                        new BigDecimal("8.6400")));
+                () -> service.calcularDiasReserva(volumen, perdida));
+    }
+
+    @Test
+    void debeRechazarPerdidaDiariaNula() {
+        BigDecimal volumen = new BigDecimal("100.000");
+
+        assertThrows(BusinessValidationException.class,
+                () -> service.calcularDiasReserva(volumen, null));
     }
 
     @Test
     void debeRechazarReservaSuperiorAlLimite() {
+        BigDecimal volumen = new BigDecimal("310.000");
+        BigDecimal perdida = new BigDecimal("0.000864");
+
         assertThrows(BusinessValidationException.class,
-                () -> service.calcularDiasReserva(
-                        new BigDecimal("310.000"),
-                        new BigDecimal("0.000864")));
+                () -> service.calcularDiasReserva(volumen, perdida));
     }
 
     @AfterEach
@@ -788,8 +720,6 @@ class EmbalseServiceImplTest {
                 eq(100L),
                 contains(guardada.getEmbalse().getNombre()));
 
-        verifyNoInteractions(openMeteoClient);
-
         return resultado;
     }
 
@@ -968,8 +898,6 @@ class EmbalseServiceImplTest {
         verify(auditoriaService, times(2)).registrar(
                 eq(1), eq("CREAR"), eq("LecturaEmbalse"),
                 anyLong(), contains("Mazar"));
-
-        verifyNoInteractions(openMeteoClient);
     }
 
     @Test
@@ -1068,63 +996,36 @@ class EmbalseServiceImplTest {
         comprobarCsvRechazado(archivo, "1 MB");
     }
 
-    @Test
-    void debeRechazarEncabezadoCsvIncorrecto() {
+    @ParameterizedTest
+    @MethodSource("casosCsvInvalidos")
+    void debeRechazarContenidoCsvInvalido(
+            String contenido, String mensajeEsperado) {
+
         prepararValidacionCsv();
 
         comprobarCsvRechazado(
-                crearArchivoCsv(
-                        "fecha,cota,entrada,salida\n" + FILA_MAZAR_CSV),
-                "Encabezado CSV incorrecto");
+                crearArchivoCsv(contenido), mensajeEsperado);
     }
 
-    @Test
-    void debeRechazarCsvSinLecturas() {
-        prepararValidacionCsv();
-
-        comprobarCsvRechazado(
-                crearArchivoCsv(ENCABEZADO_CSV + "\n"),
-                "no contiene lecturas");
-    }
-
-    @Test
-    void debeRechazarCsvConColumnasIncorrectas() {
-        prepararValidacionCsv();
-
-        comprobarCsvRechazado(
-                crearArchivoCsv(
-                        ENCABEZADO_CSV + "2026-12-10,2132.50,100\n"),
-                "cuatro columnas");
-    }
-
-    @Test
-    void debeRechazarCsvConFechaInvalida() {
-        prepararValidacionCsv();
-
-        comprobarCsvRechazado(
-                crearArchivoCsv(
-                        ENCABEZADO_CSV + "2026-02-30,2132.50,100,200\n"),
-                "Fecha o valor numerico invalido");
-    }
-
-    @Test
-    void debeRechazarCsvConValorNumericoInvalido() {
-        prepararValidacionCsv();
-
-        comprobarCsvRechazado(
-                crearArchivoCsv(
-                        ENCABEZADO_CSV + "2026-12-10,abc,100,200\n"),
-                "Fecha o valor numerico invalido");
-    }
-
-    @Test
-    void debeRechazarCsvConFechasDuplicadas() {
-        prepararValidacionCsv();
-
-        comprobarCsvRechazado(
-                crearArchivoCsv(
-                        ENCABEZADO_CSV + FILA_MAZAR_CSV + FILA_MAZAR_CSV),
-                "Fecha duplicada en la linea 3");
+    private static Stream<Arguments> casosCsvInvalidos() {
+        return Stream.of(
+                Arguments.of("fecha,cota,entrada,salida\n" + FILA_MAZAR_CSV,
+                        "Encabezado CSV incorrecto"),
+                Arguments.of(ENCABEZADO_CSV + "\n",
+                        "no contiene lecturas"),
+                Arguments.of(ENCABEZADO_CSV + "2026-12-10,2132.50,100\n",
+                        "cuatro columnas"),
+                Arguments.of(ENCABEZADO_CSV + "2026-02-30,2132.50,100,200\n",
+                        "Fecha o valor numerico invalido"),
+                Arguments.of(ENCABEZADO_CSV + "2026-12-10,abc,100,200\n",
+                        "Fecha o valor numerico invalido"),
+                Arguments.of(ENCABEZADO_CSV + FILA_MAZAR_CSV + FILA_MAZAR_CSV,
+                        "Fecha duplicada en la linea 3"),
+                Arguments.of(ENCABEZADO_CSV + "2026-12-10,2200,100,200\n",
+                        "La cota de Mazar debe estar entre"),
+                Arguments.of(ENCABEZADO_CSV + "2026-12-10,2132.50,-100,200\n",
+                        "El caudal de entrada debe ser mayor o igual a cero")
+        );
     }
 
     @Test
@@ -1141,23 +1042,21 @@ class EmbalseServiceImplTest {
     }
 
     @Test
-    void debeRechazarCsvConCotaFueraDelRango() {
+    void debeRechazarCsvCuandoFallaLecturaIO() throws IOException {
         prepararValidacionCsv();
 
-        comprobarCsvRechazado(
-                crearArchivoCsv(
-                        ENCABEZADO_CSV + "2026-12-10,2200,100,200\n"),
-                "La cota de Mazar debe estar entre");
-    }
+        MultipartFile archivo = mock(MultipartFile.class);
+        when(archivo.isEmpty()).thenReturn(false);
+        when(archivo.getOriginalFilename()).thenReturn("lecturas.csv");
+        when(archivo.getSize()).thenReturn(128L);
+        when(archivo.getInputStream()).thenThrow(new IOException("Error de lectura"));
 
-    @Test
-    void debeRechazarCsvConCaudalNegativo() {
-        prepararValidacionCsv();
+        BusinessValidationException excepcion =
+                assertThrows(BusinessValidationException.class,
+                        () -> service.importarCsv(1, archivo));
 
-        comprobarCsvRechazado(
-                crearArchivoCsv(
-                        ENCABEZADO_CSV + "2026-12-10,2132.50,-100,200\n"),
-                "El caudal de entrada debe ser mayor o igual a cero");
+        assertTrue(excepcion.getMessage().contains("UTF-8"));
+        verificarQueNoSeGuardoLectura();
     }
 
     @Test

@@ -9,6 +9,9 @@ import ec.edu.uce.hydrovolt.repository.UsuarioRepository;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -20,6 +23,7 @@ import org.springframework.data.domain.PageRequest;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -120,13 +124,18 @@ class AuditoriaServiceImplTest {
         verifyNoInteractions(auditoriaRepository);
     }
 
-    @Test
-    void debeRechazarUsuarioResponsableNulo() {
+    @ParameterizedTest
+    @MethodSource("datosInvalidosAuditoria")
+    void debeRechazarDatosInvalidosDeAuditoria(
+            Integer usuarioId,
+            String accion,
+            String entidad,
+            Long idRegistro) {
 
         assertThrows(
                 BusinessValidationException.class,
                 () -> auditoriaService.registrar(
-                        null, "CREAR", "Usuario", 3L, null
+                        usuarioId, accion, entidad, idRegistro, null
                 )
         );
 
@@ -135,108 +144,18 @@ class AuditoriaServiceImplTest {
         );
     }
 
-    @Test
-    void debeRechazarUsuarioResponsableInvalido() {
-
-        assertThrows(
-                BusinessValidationException.class,
-                () -> auditoriaService.registrar(
-                        0, "CREAR", "Usuario", 3L, null
-                )
-        );
-
-        verifyNoInteractions(
-                usuarioRepository, auditoriaRepository
-        );
-    }
-
-    @Test
-    void debeRechazarAccionVacia() {
-
-        assertThrows(
-                BusinessValidationException.class,
-                () -> auditoriaService.registrar(
-                        1, " ", "Usuario", 3L, null
-                )
-        );
-
-        verifyNoInteractions(
-                usuarioRepository, auditoriaRepository
-        );
-    }
-
-    @Test
-    void debeRechazarAccionDemasiadoLarga() {
-
-        assertThrows(
-                BusinessValidationException.class,
-                () -> auditoriaService.registrar(
-                        1, "A".repeat(21), "Usuario", 3L, null
-                )
-        );
-
-        verifyNoInteractions(
-                usuarioRepository, auditoriaRepository
-        );
-    }
-
-    @Test
-    void debeRechazarEntidadVacia() {
-
-        assertThrows(
-                BusinessValidationException.class,
-                () -> auditoriaService.registrar(
-                        1, "CREAR", "", 3L, null
-                )
-        );
-
-        verifyNoInteractions(
-                usuarioRepository, auditoriaRepository
-        );
-    }
-
-    @Test
-    void debeRechazarEntidadDemasiadoLarga() {
-
-        assertThrows(
-                BusinessValidationException.class,
-                () -> auditoriaService.registrar(
-                        1, "CREAR", "E".repeat(41), 3L, null
-                )
-        );
-
-        verifyNoInteractions(
-                usuarioRepository, auditoriaRepository
-        );
-    }
-
-    @Test
-    void debeRechazarIdentificadorDeRegistroNulo() {
-
-        assertThrows(
-                BusinessValidationException.class,
-                () -> auditoriaService.registrar(
-                        1, "CREAR", "Usuario", null, null
-                )
-        );
-
-        verifyNoInteractions(
-                usuarioRepository, auditoriaRepository
-        );
-    }
-
-    @Test
-    void debeRechazarIdentificadorDeRegistroInvalido() {
-
-        assertThrows(
-                BusinessValidationException.class,
-                () -> auditoriaService.registrar(
-                        1, "CREAR", "Usuario", 0L, null
-                )
-        );
-
-        verifyNoInteractions(
-                usuarioRepository, auditoriaRepository
+    private static Stream<Arguments> datosInvalidosAuditoria() {
+        return Stream.of(
+                Arguments.of(null, "CREAR", "Usuario", 3L),
+                Arguments.of(0, "CREAR", "Usuario", 3L),
+                Arguments.of(1, null, "Usuario", 3L),
+                Arguments.of(1, " ", "Usuario", 3L),
+                Arguments.of(1, "A".repeat(21), "Usuario", 3L),
+                Arguments.of(1, "CREAR", null, 3L),
+                Arguments.of(1, "CREAR", "", 3L),
+                Arguments.of(1, "CREAR", "E".repeat(41), 3L),
+                Arguments.of(1, "CREAR", "Usuario", null),
+                Arguments.of(1, "CREAR", "Usuario", 0L)
         );
     }
 

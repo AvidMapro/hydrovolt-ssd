@@ -220,6 +220,20 @@ class RegistroAccesoServiceImplTest {
     }
 
     @Test
+    void debeRegistrarIntentoConUsernameNulo() {
+
+        service.registrarFallido(null);
+
+        RegistroAcceso registro = capturarRegistro();
+
+        assertNull(registro.getUsuario());
+        assertEquals("", registro.getUsernameIntentado());
+        assertEquals(ResultadoAcceso.FALLIDO, registro.getResultado());
+
+        verifyNoInteractions(usuarioRepository);
+    }
+
+    @Test
     void debeListarRegistrosDeFormaPaginada() {
 
         Pageable pageable = PageRequest.of(0, 20);

@@ -469,14 +469,14 @@
 
                     <thead class="table-light">
                     <tr>
-                        <th>Fecha</th>
-                        <th>Cota (m)</th>
-                        <th>Entrada (m&sup3;/s)</th>
-                        <th>Salida (m&sup3;/s)</th>
-                        <th>Agua &uacute;til (hm&sup3;)</th>
-                        <th>P&eacute;rdida (hm&sup3;/d&iacute;a)</th>
-                        <th>Reserva (d&iacute;as)</th>
-                        <th>Estado</th>
+                        <th scope="col">Fecha</th>
+                        <th scope="col">Cota (m)</th>
+                        <th scope="col">Entrada (m&sup3;/s)</th>
+                        <th scope="col">Salida (m&sup3;/s)</th>
+                        <th scope="col">Agua &uacute;til (hm&sup3;)</th>
+                        <th scope="col">P&eacute;rdida (hm&sup3;/d&iacute;a)</th>
+                        <th scope="col">Reserva (d&iacute;as)</th>
+                        <th scope="col">Estado</th>
                     </tr>
                     </thead>
 
@@ -589,7 +589,7 @@
     </div>
 
     <script>
-        document.addEventListener('DOMContentLoaded', function () {
+        document.addEventListener('DOMContentLoaded', () => {
 
             const selector = document.getElementById('embalseManual');
             const cota = document.getElementById('cotaMsnm');
@@ -599,7 +599,7 @@
 
                 const opcion = selector.selectedOptions[0];
 
-                if (!opcion || !opcion.value) {
+                if (!opcion?.value) {
                     cota.removeAttribute('min');
                     cota.removeAttribute('max');
                     rango.textContent = 'Seleccione un embalse.';
@@ -623,11 +623,11 @@
 
             if (selectorCsv && formularioCsv) {
 
-                selectorCsv.addEventListener('change', function () {
+                selectorCsv.addEventListener('change', () => {
 
                     const opcion = selectorCsv.selectedOptions[0];
 
-                    if (opcion && opcion.dataset.url) {
+                    if (opcion?.dataset.url) {
                         formularioCsv.action = opcion.dataset.url;
                     }
                 });

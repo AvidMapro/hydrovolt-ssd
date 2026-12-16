@@ -12,7 +12,7 @@
 
     <div class="mb-4">
         <h1 class="h3 fw-bold mb-1">
-            <i class="bi bi-people-fill text-primary me-2"></i>
+            <i class="bi bi-people-fill text-primary me-2" aria-hidden="true"></i>
             Gestión de usuarios y roles
         </h1>
         <p class="text-muted small mb-0">
@@ -60,7 +60,7 @@
 
         <div class="card-header bg-white py-3">
             <h2 class="h5 fw-bold mb-0">
-                <i class="bi bi-person-plus-fill text-primary me-2"></i>
+                <i class="bi bi-person-plus-fill text-primary me-2" aria-hidden="true"></i>
                 Registrar nuevo usuario
             </h2>
         </div>
@@ -109,7 +109,7 @@
                                 id="mostrarPassword"
                                 class="btn btn-outline-secondary"
                                 aria-label="Mostrar contraseña">
-                            <i class="bi bi-eye" id="iconoPassword"></i>
+                            <i class="bi bi-eye" id="iconoPassword" aria-hidden="true"></i>
                         </button>
                     </div>
 
@@ -165,7 +165,7 @@
 
                 <div class="col-12">
                     <div class="alert alert-light border small mb-0">
-                        <i class="bi bi-shield-lock text-primary me-2"></i>
+                        <i class="bi bi-shield-lock text-primary me-2" aria-hidden="true"></i>
                         Las contraseñas se almacenan mediante hash BCrypt.
                         Las operaciones administrativas quedan registradas
                         en la auditoría del sistema.
@@ -179,7 +179,7 @@
                     </button>
 
                     <button type="submit" class="btn btn-primary">
-                        <i class="bi bi-person-plus me-1"></i>
+                        <i class="bi bi-person-plus me-1" aria-hidden="true"></i>
                         Crear usuario
                     </button>
                 </div>
@@ -195,7 +195,7 @@
                     d-flex justify-content-between align-items-center">
 
             <h2 class="h5 fw-bold mb-0">
-                <i class="bi bi-list-ul text-primary me-2"></i>
+                <i class="bi bi-list-ul text-primary me-2" aria-hidden="true"></i>
                 Usuarios registrados
             </h2>
 
@@ -214,14 +214,14 @@
 
                     <thead class="table-light">
                     <tr>
-                        <th>ID</th>
-                        <th>Usuario</th>
-                        <th>Rol</th>
-                        <th>Planta</th>
-                        <th>Estado</th>
-                        <th>Intentos fallidos</th>
-                        <th>Bloqueado hasta</th>
-                        <th class="text-end">Acciones</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Usuario</th>
+                        <th scope="col">Rol</th>
+                        <th scope="col">Planta</th>
+                        <th scope="col">Estado</th>
+                        <th scope="col">Intentos fallidos</th>
+                        <th scope="col">Bloqueado hasta</th>
+                        <th scope="col" class="text-end">Acciones</th>
                     </tr>
                     </thead>
 
@@ -240,7 +240,7 @@
 
                         <td class="fw-semibold">
 
-                            <i class="bi bi-person-circle text-secondary me-1"></i>
+                            <i class="bi bi-person-circle text-secondary me-1" aria-hidden="true"></i>
 
                             <span th:text="${usuario.username}">
                                 usuario
@@ -300,7 +300,7 @@
                             <span th:if="${usuario.username == usuarioActual}"
                                   class="text-muted small">
 
-                                <i class="bi bi-lock me-1"></i>
+                                <i class="bi bi-lock me-1" aria-hidden="true"></i>
                                 Cuenta propia
 
                             </span>
@@ -324,7 +324,8 @@
                                     <i class="bi"
                                        th:classappend="${usuario.activo
                                            ? 'bi-person-x'
-                                           : 'bi-person-check'}">
+                                           : 'bi-person-check'}"
+                                       aria-hidden="true">
                                     </i>
 
                                     <span th:text="${usuario.activo

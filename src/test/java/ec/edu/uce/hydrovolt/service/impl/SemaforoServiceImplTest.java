@@ -3,8 +3,6 @@ package ec.edu.uce.hydrovolt.service.impl;
 import ec.edu.uce.hydrovolt.exception.BusinessValidationException;
 import ec.edu.uce.hydrovolt.model.ReglaSemaforo;
 import ec.edu.uce.hydrovolt.model.enums.ColorSemaforo;
-import ec.edu.uce.hydrovolt.repository.EmbalseRepository;
-import ec.edu.uce.hydrovolt.repository.LecturaEmbalseRepository;
 import ec.edu.uce.hydrovolt.repository.ReglaSemaforoRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,12 +23,6 @@ class SemaforoServiceImplTest {
 
     @Mock
     private ReglaSemaforoRepository reglaSemaforoRepository;
-
-    @Mock
-    private EmbalseRepository embalseRepository;
-
-    @Mock
-    private LecturaEmbalseRepository lecturaEmbalseRepository;
 
     @InjectMocks
     private SemaforoServiceImpl service;
@@ -62,9 +54,10 @@ class SemaforoServiceImplTest {
 
     @Test
     void debeRechazarDiasNegativos() {
+        BigDecimal diasNegativos = new BigDecimal("-1");
+
         assertThrows(BusinessValidationException.class,
-                () -> service.clasificarPorDiasReserva(
-                        new BigDecimal("-1")));
+                () -> service.clasificarPorDiasReserva(diasNegativos));
 
         verifyNoInteractions(reglaSemaforoRepository);
     }
@@ -79,26 +72,30 @@ class SemaforoServiceImplTest {
 
     @Test
     void debeRechazarAusenciaDeReglas() {
+        BigDecimal dias = new BigDecimal("10");
+
         when(reglaSemaforoRepository
                 .findAllByOrderByDiasMinDesc())
                 .thenReturn(List.of());
 
         assertThrows(BusinessValidationException.class,
-                () -> service.clasificarPorDiasReserva(
-                        new BigDecimal("10")));
+                () -> service.clasificarPorDiasReserva(dias));
     }
 
     @Test
     void debeRechazarRangoSinReglaConfigurada() {
+        BigDecimal dias = new BigDecimal("10");
+
         when(reglaSemaforoRepository
                 .findAllByOrderByDiasMinDesc())
                 .thenReturn(List.of(
                         crearRegla(1, ColorSemaforo.VERDE,
-                                "25.01", null, 0, 0)));
+                                "25.01", null, 0, 0),
+                        crearRegla(4, ColorSemaforo.ROJO,
+                                "0.00", "7.99", 10, 14)));
 
         assertThrows(BusinessValidationException.class,
-                () -> service.clasificarPorDiasReserva(
-                        new BigDecimal("10")));
+                () -> service.clasificarPorDiasReserva(dias));
     }
 
     private void prepararReglas() {

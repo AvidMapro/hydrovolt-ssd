@@ -33,6 +33,8 @@ import java.util.Map;
 public class EmbalseController {
 
     private static final String REDIRECT_EMBALSES = "redirect:/embalses";
+    private static final String ATTR_EXITO = "mensajeExito";
+    private static final String ATTR_ERROR = "mensajeError";
     private static final int TAMANO_PAGINA = 20;
 
     private final EmbalseService embalseService;
@@ -105,14 +107,14 @@ public class EmbalseController {
 
         if (resultado.hasErrors()) {
             redirectAttributes.addFlashAttribute(
-                    "mensajeError",
+                    ATTR_ERROR,
                     "Revise la fecha, la cota y los caudales ingresados.");
         } else {
             SemaforoResumenDto lectura =
                     embalseService.registrarLectura(request);
 
             redirectAttributes.addFlashAttribute(
-                    "mensajeExito",
+                    ATTR_EXITO,
                     "Lectura registrada correctamente para "
                             + lectura.nombreEmbalse());
         }
@@ -135,7 +137,7 @@ public class EmbalseController {
                 embalseService.importarCsv(id, archivo);
 
         redirectAttributes.addFlashAttribute(
-                "mensajeExito",
+                ATTR_EXITO,
                 "Importacion completada: "
                         + lecturas.size() + " lecturas registradas.");
 
@@ -154,7 +156,7 @@ public class EmbalseController {
             RedirectAttributes redirectAttributes) {
 
         redirectAttributes.addFlashAttribute(
-                "mensajeError", exception.getMessage());
+                ATTR_ERROR, exception.getMessage());
 
         return REDIRECT_EMBALSES;
     }

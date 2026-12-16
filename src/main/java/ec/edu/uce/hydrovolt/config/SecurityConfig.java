@@ -1,4 +1,3 @@
-
 package ec.edu.uce.hydrovolt.config;
 
 import ec.edu.uce.hydrovolt.model.Usuario;
