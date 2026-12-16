@@ -13,7 +13,6 @@ import java.math.RoundingMode;
 @Service
 public class AutonomiaServiceImpl implements AutonomiaService {
 
-    private static final BigDecimal CIEN = new BigDecimal("100");
     private static final BigDecimal MIL = new BigDecimal("1000");
     private static final BigDecimal SESENTA = new BigDecimal("60");
     private static final BigDecimal CARGA_50 = new BigDecimal("50");
@@ -32,6 +31,7 @@ public class AutonomiaServiceImpl implements AutonomiaService {
         return diagnosticar(planta, consumoTotalKw, HORAS_CORTE_ESTANDAR);
     }
 
+    @Override
     public AutonomiaDiagnosticoDto diagnosticar(Planta planta, BigDecimal consumoTotalKw, int horasCorte) {
         validarEntradas(planta, consumoTotalKw);
         validarHorasCorte(horasCorte);
@@ -110,7 +110,7 @@ public class AutonomiaServiceImpl implements AutonomiaService {
     private BigDecimal calcularPorcentajeCarga(BigDecimal consumoKw, BigDecimal potenciaGeneradorKw) {
         return consumoKw
                 .divide(potenciaGeneradorKw, ESCALA_INTERMEDIA, RoundingMode.HALF_UP)
-                .multiply(CIEN)
+                .multiply(CARGA_100)
                 .setScale(ESCALA_MONEDA_O_HORAS, RoundingMode.HALF_UP);
     }
 

@@ -259,6 +259,47 @@ class CatalogoEquiposServiceImplTest {
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
+    @Test
+    void validacionesNulosTextosLargoYListarUpsYColisionActualizarUps() {
+        Ups upsSeed = crearEntidadUps(1, "APC", "Smart-UPS SRT");
+        when(upsRepository.findAllByOrderByMarcaAscModeloAsc()).thenReturn(List.of(upsSeed));
+        assertThat(service.listarUps()).hasSize(1);
+
+        assertThatThrownBy(() -> service.obtenerGenerador(null))
+                .isInstanceOf(BusinessValidationException.class);
+        assertThatThrownBy(() -> service.obtenerUps(null))
+                .isInstanceOf(BusinessValidationException.class);
+        assertThatThrownBy(() -> service.crearGenerador(null))
+                .isInstanceOf(BusinessValidationException.class);
+        assertThatThrownBy(() -> service.crearUps(null))
+                .isInstanceOf(BusinessValidationException.class);
+
+        GeneradorRequest marcaVacia = new GeneradorRequest(
+                "   ", "M1", new BigDecimal("100.00"),
+                new BigDecimal("0.0700"), new BigDecimal("0.0700"), new BigDecimal("0.0700"));
+        assertThatThrownBy(() -> service.crearGenerador(marcaVacia))
+                .isInstanceOf(BusinessValidationException.class);
+
+        GeneradorRequest marcaLarga = new GeneradorRequest(
+                "A".repeat(41), "M1", new BigDecimal("100.00"),
+                new BigDecimal("0.0700"), new BigDecimal("0.0700"), new BigDecimal("0.0700"));
+        assertThatThrownBy(() -> service.crearGenerador(marcaLarga))
+                .isInstanceOf(BusinessValidationException.class);
+
+        when(generadorRepository.findById(999)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.obtenerGenerador(999))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        Ups upsOtra = crearEntidadUps(2, "Eaton", "9PX");
+        when(upsRepository.findById(2)).thenReturn(Optional.of(upsOtra));
+        when(upsRepository.existsByMarcaIgnoreCaseAndModeloIgnoreCaseAndIdNot("APC", "Smart-UPS SRT", 2))
+                .thenReturn(true);
+        assertThatThrownBy(() -> service.actualizarUps(
+                2, new UpsRequest("APC", "Smart-UPS SRT", new BigDecimal("10000.00"), new BigDecimal("0.92"))))
+                .isInstanceOf(BusinessValidationException.class)
+                .hasMessageContaining("Ya existe otra UPS");
+    }
+
     private Generador crearEntidadGenerador(Integer id, String marca, String modelo) {
         Generador g = new Generador();
         g.setId(id);

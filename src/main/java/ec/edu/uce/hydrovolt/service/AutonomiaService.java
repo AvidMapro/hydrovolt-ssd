@@ -9,6 +9,8 @@ public interface AutonomiaService {
 
     AutonomiaDiagnosticoDto diagnosticar(Planta planta, BigDecimal consumoTotalKw);
 
+    AutonomiaDiagnosticoDto diagnosticar(Planta planta, BigDecimal consumoTotalKw, int horasCorte);
+
     BigDecimal calcularConsumoEspecificoInterpolado(Planta planta, BigDecimal porcentajeCarga);
 
     BigDecimal calcularMinutosUps(Planta planta, BigDecimal consumoTotalKw);
