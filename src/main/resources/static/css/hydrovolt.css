@@ -1,4 +1,30 @@
-/* HydroVolt-SSD - Estilos base */
+/* HydroVolt-SSD - Estética industrial limpia */
+.hydrovolt-sidebar {
+    width: 265px;
+    background-color: #0f2942;
+}
+
+.hydrovolt-sidebar .nav-link {
+    border-radius: 0.375rem;
+    font-size: 0.925rem;
+}
+
+.hydrovolt-sidebar .nav-link:hover,
+.hydrovolt-sidebar .nav-link.active {
+    background-color: #1c456e;
+}
+
+/* Tarjetas KPI reutilizables */
+.kpi-card {
+    border-left: 4px solid #0f2942;
+    transition: transform 0.15s ease-in-out;
+}
+
+.kpi-card:hover {
+    transform: translateY(-2px);
+}
+
+/* Indicadores laterales y badges de semáforo */
 .semaforo-verde {
     border-left: 6px solid #198754;
 }
@@ -15,6 +41,27 @@
     border-left: 6px solid #dc3545;
 }
 
+.badge-semaforo-verde {
+    background-color: #198754;
+    color: #ffffff;
+}
+
+.badge-semaforo-amarillo {
+    background-color: #ffc107;
+    color: #000000;
+}
+
+.badge-semaforo-naranja {
+    background-color: #fd7e14;
+    color: #ffffff;
+}
+
+.badge-semaforo-rojo {
+    background-color: #dc3545;
+    color: #ffffff;
+}
+
+/* Badges de prioridad de áreas P1 - P4 */
 .badge-p1 {
     background-color: #dc3545;
     color: #ffffff;
