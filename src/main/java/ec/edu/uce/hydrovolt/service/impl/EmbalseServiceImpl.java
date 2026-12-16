@@ -2,8 +2,20 @@ package ec.edu.uce.hydrovolt.service.impl;
 
 import ec.edu.uce.hydrovolt.dto.embalse.LecturaEmbalseRequest;
 import ec.edu.uce.hydrovolt.dto.embalse.SemaforoResumenDto;
+import ec.edu.uce.hydrovolt.exception.BusinessValidationException;
+import ec.edu.uce.hydrovolt.exception.ResourceNotFoundException;
+import ec.edu.uce.hydrovolt.model.CurvaAlturaVolumen;
 import ec.edu.uce.hydrovolt.model.Embalse;
 import ec.edu.uce.hydrovolt.model.LecturaEmbalse;
+import ec.edu.uce.hydrovolt.model.ReglaSemaforo;
+import ec.edu.uce.hydrovolt.model.Usuario;
+import ec.edu.uce.hydrovolt.model.enums.RolUsuario;
+import ec.edu.uce.hydrovolt.repository.UsuarioRepository;
+import ec.edu.uce.hydrovolt.service.AuditoriaService;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.dao.DataIntegrityViolationException;
 import ec.edu.uce.hydrovolt.repository.CurvaAlturaVolumenRepository;
 import ec.edu.uce.hydrovolt.repository.EmbalseRepository;
 import ec.edu.uce.hydrovolt.repository.LecturaEmbalseRepository;
@@ -12,58 +24,576 @@ import ec.edu.uce.hydrovolt.service.OpenMeteoClient;
 import ec.edu.uce.hydrovolt.service.SemaforoService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.Locale;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 
 @Service
 public class EmbalseServiceImpl implements EmbalseService {
-
-    private static final String TODO_MSG = "TODO Sprint 1";
+    private static final int ESCALA_VOLUMEN = 3;
+    private static final int ESCALA_INTERMEDIA = 12;
 
     private final EmbalseRepository embalseRepository;
     private final CurvaAlturaVolumenRepository curvaRepository;
     private final LecturaEmbalseRepository lecturaEmbalseRepository;
     private final OpenMeteoClient openMeteoClient;
     private final SemaforoService semaforoService;
+    private final UsuarioRepository usuarioRepository;
+    private final AuditoriaService auditoriaService;
 
     public EmbalseServiceImpl(
             EmbalseRepository embalseRepository,
             CurvaAlturaVolumenRepository curvaRepository,
             LecturaEmbalseRepository lecturaEmbalseRepository,
             OpenMeteoClient openMeteoClient,
-            SemaforoService semaforoService) {
+            SemaforoService semaforoService,
+            UsuarioRepository usuarioRepository,
+            AuditoriaService auditoriaService) {
         this.embalseRepository = embalseRepository;
         this.curvaRepository = curvaRepository;
         this.lecturaEmbalseRepository = lecturaEmbalseRepository;
         this.openMeteoClient = openMeteoClient;
         this.semaforoService = semaforoService;
+        this.usuarioRepository = usuarioRepository;
+        this.auditoriaService = auditoriaService;
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<Embalse> listarEmbalses() {
-        throw new UnsupportedOperationException(TODO_MSG);
+        return embalseRepository.findAll(
+                Sort.by(Sort.Direction.ASC, "nombre"));
     }
 
     @Override
-    public BigDecimal calcularAguaUtil(Integer embalseId, BigDecimal cotaMsnm) {
-        throw new UnsupportedOperationException(TODO_MSG);
+    @Transactional(readOnly = true)
+    public BigDecimal calcularAguaUtil(
+            Integer embalseId, BigDecimal cotaMsnm) {
+
+        Embalse embalse = buscarEmbalse(embalseId);
+        validarCotaOperativa(embalse, cotaMsnm);
+
+        List<CurvaAlturaVolumen> curva =
+                curvaRepository.findByEmbalseIdOrderByCotaMsnmAsc(
+                        embalseId);
+
+        validarRangoCurva(curva, cotaMsnm);
+
+        return interpolarVolumen(curva, cotaMsnm);
+    }
+
+    private Embalse buscarEmbalse(Integer embalseId) {
+        if (embalseId == null || embalseId <= 0) {
+            throw new BusinessValidationException(
+                    "Debe seleccionar un embalse valido");
+        }
+
+        return embalseRepository.findById(embalseId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Embalse no encontrado: " + embalseId));
+    }
+
+    private void validarCotaOperativa(
+            Embalse embalse, BigDecimal cotaMsnm) {
+
+        if (cotaMsnm == null) {
+            throw new BusinessValidationException(
+                    "La cota del embalse es obligatoria");
+        }
+
+        if (cotaMsnm.compareTo(embalse.getCotaMinimaMsnm()) < 0
+                || cotaMsnm.compareTo(embalse.getCotaMaximaMsnm()) > 0) {
+
+            throw new BusinessValidationException(
+                    "La cota de " + embalse.getNombre()
+                            + " debe estar entre "
+                            + embalse.getCotaMinimaMsnm()
+                            + " y "
+                            + embalse.getCotaMaximaMsnm()
+                            + " m s. n. m.");
+        }
+    }
+
+    private void validarRangoCurva(
+            List<CurvaAlturaVolumen> curva,
+            BigDecimal cotaMsnm) {
+
+        if (curva.size() < 2) {
+            throw new BusinessValidationException(
+                    "La curva requiere al menos dos puntos");
+        }
+
+        BigDecimal minima = curva.getFirst().getCotaMsnm();
+        BigDecimal maxima = curva.getLast().getCotaMsnm();
+
+        if (cotaMsnm.compareTo(minima) < 0
+                || cotaMsnm.compareTo(maxima) > 0) {
+            throw new BusinessValidationException(
+                    "La cota esta fuera de la curva altura-volumen");
+        }
+    }
+
+    private BigDecimal interpolarVolumen(
+            List<CurvaAlturaVolumen> curva,
+            BigDecimal cotaMsnm) {
+
+        for (int i = 0; i < curva.size(); i++) {
+            CurvaAlturaVolumen actual = curva.get(i);
+
+            if (cotaMsnm.compareTo(actual.getCotaMsnm()) == 0) {
+                return actual.getVolumenHm3()
+                        .setScale(ESCALA_VOLUMEN, RoundingMode.HALF_UP);
+            }
+
+            if (i > 0 && cotaMsnm.compareTo(actual.getCotaMsnm()) < 0) {
+                return interpolarEntrePuntos(
+                        curva.get(i - 1), actual, cotaMsnm);
+            }
+        }
+
+        throw new BusinessValidationException(
+                "No se encontraron puntos para interpolar la cota");
+    }
+
+    private BigDecimal interpolarEntrePuntos(
+            CurvaAlturaVolumen inferior,
+            CurvaAlturaVolumen superior,
+            BigDecimal cotaMsnm) {
+
+        BigDecimal diferenciaCotas = superior.getCotaMsnm()
+                .subtract(inferior.getCotaMsnm());
+
+        BigDecimal diferenciaVolumen = superior.getVolumenHm3()
+                .subtract(inferior.getVolumenHm3());
+
+        if (diferenciaCotas.signum() <= 0
+                || diferenciaVolumen.signum() < 0) {
+            throw new BusinessValidationException(
+                    "La curva altura-volumen contiene puntos invalidos");
+        }
+
+        BigDecimal proporcion = cotaMsnm
+                .subtract(inferior.getCotaMsnm())
+                .divide(diferenciaCotas,
+                        ESCALA_INTERMEDIA, RoundingMode.HALF_UP);
+
+        return inferior.getVolumenHm3()
+                .add(proporcion.multiply(diferenciaVolumen))
+                .setScale(ESCALA_VOLUMEN, RoundingMode.HALF_UP);
+    }
+
+    BigDecimal calcularPerdidaDiaria(
+            BigDecimal caudalEntrada,
+            BigDecimal caudalSalida) {
+
+        validarCaudal(caudalEntrada, "entrada");
+        validarCaudal(caudalSalida, "salida");
+
+        return caudalSalida.subtract(caudalEntrada)
+                .multiply(new BigDecimal("0.0864"));
+    }
+
+    BigDecimal calcularDiasReserva(
+            BigDecimal aguaUtil,
+            BigDecimal perdidaDiaria) {
+
+        if (aguaUtil == null || aguaUtil.signum() < 0) {
+            throw new BusinessValidationException(
+                    "El volumen util debe ser mayor o igual a cero");
+        }
+
+        if (perdidaDiaria == null) {
+            throw new BusinessValidationException(
+                    "La perdida diaria es obligatoria");
+        }
+
+        if (perdidaDiaria.signum() <= 0) {
+            return new BigDecimal("999.00");
+        }
+
+        BigDecimal dias = aguaUtil.divide(
+                perdidaDiaria, 2, RoundingMode.HALF_UP);
+
+        if (dias.compareTo(new BigDecimal("9999.99")) > 0) {
+            throw new BusinessValidationException(
+                    "Los dias de reserva superan el limite de almacenamiento");
+        }
+
+        return dias;
+    }
+
+    private void validarCaudal(
+            BigDecimal caudal, String tipo) {
+
+        if (caudal == null || caudal.signum() < 0) {
+            throw new BusinessValidationException(
+                    "El caudal de " + tipo
+                            + " debe ser mayor o igual a cero");
+        }
+
+        if (caudal.stripTrailingZeros().scale() > 2
+                || caudal.compareTo(
+                        new BigDecimal("999999.99")) > 0) {
+            throw new BusinessValidationException(
+                    "El caudal de " + tipo
+                            + " supera la precision permitida");
+        }
     }
 
     @Override
-    public SemaforoResumenDto registrarLectura(LecturaEmbalseRequest request) {
-        throw new UnsupportedOperationException(TODO_MSG);
+    @Transactional
+    public SemaforoResumenDto registrarLectura(
+            LecturaEmbalseRequest request) {
+
+        Usuario responsable = obtenerAdministradorActual();
+
+        validarSolicitudLectura(request);
+
+        Embalse embalse = buscarEmbalse(request.embalseId());
+
+        validarLecturaDuplicada(request);
+
+        LecturaEmbalse lectura = construirLectura(
+                embalse, request);
+
+        LecturaEmbalse guardada = guardarLectura(lectura);
+
+        auditoriaService.registrar(
+                responsable.getId(),
+                "CREAR",
+                "LecturaEmbalse",
+                guardada.getId(),
+                "Registro de lectura de "
+                        + embalse.getNombre()
+                        + " del " + guardada.getFecha()
+                        + ". Lluvia no disponible; valor provisional.");
+
+        return construirResumen(guardada);
+    }
+
+    private void validarSolicitudLectura(
+            LecturaEmbalseRequest request) {
+
+        if (request == null) {
+            throw new BusinessValidationException(
+                    "Los datos de la lectura son obligatorios");
+        }
+
+        if (request.fecha() == null) {
+            throw new BusinessValidationException(
+                    "La fecha de lectura es obligatoria");
+        }
+
+        if (request.cotaMsnm() == null
+                || request.cotaMsnm()
+                        .stripTrailingZeros().scale() > 2) {
+
+            throw new BusinessValidationException(
+                    "La cota debe tener como maximo dos decimales");
+        }
+
+        validarCaudal(request.caudalEntradaM3s(), "entrada");
+        validarCaudal(request.caudalSalidaM3s(), "salida");
+    }
+
+    private void validarLecturaDuplicada(
+            LecturaEmbalseRequest request) {
+
+        if (lecturaEmbalseRepository.existsByEmbalseIdAndFecha(
+                request.embalseId(), request.fecha())) {
+
+            throw new BusinessValidationException(
+                    "Ya existe una lectura para este embalse y fecha");
+        }
+    }
+
+    private LecturaEmbalse construirLectura(
+            Embalse embalse,
+            LecturaEmbalseRequest request) {
+
+        BigDecimal aguaUtil = calcularAguaUtil(
+                embalse.getId(), request.cotaMsnm());
+
+        BigDecimal perdida = calcularPerdidaDiaria(
+                request.caudalEntradaM3s(),
+                request.caudalSalidaM3s());
+
+        BigDecimal perdidaAlmacenada = perdida.setScale(
+                4, RoundingMode.HALF_UP);
+
+        validarPrecisionPerdida(perdidaAlmacenada);
+
+        BigDecimal dias = calcularDiasReserva(
+                aguaUtil, perdida);
+
+        ReglaSemaforo regla =
+                semaforoService.clasificarPorDiasReserva(dias);
+
+        LecturaEmbalse lectura = new LecturaEmbalse();
+
+        lectura.setEmbalse(embalse);
+        lectura.setRegla(regla);
+        lectura.setFecha(request.fecha());
+        lectura.setCotaMsnm(request.cotaMsnm());
+        lectura.setCaudalEntradaM3s(request.caudalEntradaM3s());
+        lectura.setCaudalSalidaM3s(request.caudalSalidaM3s());
+        lectura.setAguaUtilHm3(aguaUtil);
+        lectura.setPerdidaDiariaHm3(perdidaAlmacenada);
+        lectura.setDiasReserva(dias);
+        lectura.setColorSemaforo(regla.getColor());
+
+        // Valor provisional hasta implementar Open-Meteo.
+        lectura.setLluvia7dMm(new BigDecimal("0.00"));
+        lectura.setLluviaEstimada(true);
+
+        return lectura;
+    }
+
+    private void validarPrecisionPerdida(
+            BigDecimal perdida) {
+
+        if (perdida.abs().compareTo(
+                new BigDecimal("9999.9999")) > 0) {
+
+            throw new BusinessValidationException(
+                    "La perdida diaria supera el limite de almacenamiento");
+        }
+    }
+
+    private LecturaEmbalse guardarLectura(
+            LecturaEmbalse lectura) {
+
+        try {
+            return lecturaEmbalseRepository.saveAndFlush(lectura);
+        } catch (DataIntegrityViolationException ex) {
+            throw new BusinessValidationException(
+                    "No se pudo guardar la lectura por una restriccion de datos");
+        }
+    }
+
+    private Usuario obtenerAdministradorActual() {
+
+        Authentication autenticacion =
+                SecurityContextHolder.getContext()
+                        .getAuthentication();
+
+        if (autenticacion == null
+                || !autenticacion.isAuthenticated()) {
+
+            throw new AccessDeniedException(
+                    "Debe iniciar sesion como administrador");
+        }
+
+        Usuario usuario = usuarioRepository
+                .findByUsername(autenticacion.getName())
+                .orElseThrow(() -> new AccessDeniedException(
+                        "Usuario no autorizado"));
+
+        if (!usuario.isActivo()
+                || usuario.getRol() != RolUsuario.ADMIN) {
+
+            throw new AccessDeniedException(
+                    "Solo el administrador puede registrar lecturas");
+        }
+
+        return usuario;
+    }
+
+    private SemaforoResumenDto construirResumen(
+            LecturaEmbalse lectura) {
+
+        ReglaSemaforo regla = lectura.getRegla();
+
+        String mensaje = lectura.getCaudalEntradaM3s()
+                .compareTo(lectura.getCaudalSalidaM3s()) >= 0
+                ? "Embalse en recuperacion (999 dias)"
+                : "Clasificacion preliminar por dias de reserva";
+
+        return new SemaforoResumenDto(
+                lectura.getEmbalse().getId(),
+                lectura.getEmbalse().getNombre(),
+                lectura.getFecha(),
+                lectura.getCotaMsnm(),
+                lectura.getAguaUtilHm3(),
+                lectura.getPerdidaDiariaHm3(),
+                lectura.getDiasReserva(),
+                lectura.getLluvia7dMm(),
+                lectura.isLluviaEstimada(),
+                "No disponible - Sprint 2",
+                lectura.getColorSemaforo(),
+                regla.getHorasCorteMin(),
+                regla.getHorasCorteMax(),
+                mensaje);
     }
 
     @Override
-    public List<SemaforoResumenDto> importarCsv(Integer embalseId, MultipartFile archivoCsv) {
-        throw new UnsupportedOperationException(TODO_MSG);
+    @Transactional
+    public List<SemaforoResumenDto> importarCsv(
+            Integer embalseId, MultipartFile archivoCsv) {
+
+        obtenerAdministradorActual();
+        buscarEmbalse(embalseId);
+        validarArchivoCsv(archivoCsv);
+
+        List<LecturaEmbalseRequest> solicitudes =
+                leerSolicitudesCsv(embalseId, archivoCsv);
+
+        List<SemaforoResumenDto> resultados = new ArrayList<>();
+
+        for (LecturaEmbalseRequest solicitud : solicitudes) {
+            resultados.add(registrarLectura(solicitud));
+        }
+
+        return List.copyOf(resultados);
+    }
+
+    private void validarArchivoCsv(MultipartFile archivo) {
+
+        if (archivo == null || archivo.isEmpty()) {
+            throw new BusinessValidationException(
+                    "Debe seleccionar un archivo CSV con datos");
+        }
+
+        String nombre = archivo.getOriginalFilename();
+
+        if (nombre == null
+                || !nombre.toLowerCase(Locale.ROOT).endsWith(".csv")) {
+
+            throw new BusinessValidationException(
+                    "El archivo debe tener extension CSV");
+        }
+
+        if (archivo.getSize() > 1024L * 1024L) {
+            throw new BusinessValidationException(
+                    "El archivo CSV no debe superar 1 MB");
+        }
+    }
+
+    private List<LecturaEmbalseRequest> leerSolicitudesCsv(
+            Integer embalseId, MultipartFile archivo) {
+
+        List<LecturaEmbalseRequest> solicitudes = new ArrayList<>();
+        Set<LocalDate> fechas = new HashSet<>();
+
+        try (BufferedReader lector = new BufferedReader(
+                new InputStreamReader(
+                        archivo.getInputStream(),
+                        StandardCharsets.UTF_8.newDecoder()))) {
+
+            validarEncabezadoCsv(lector.readLine());
+
+            String linea;
+            int numeroLinea = 1;
+
+            while ((linea = lector.readLine()) != null) {
+                numeroLinea++;
+
+                if (linea.isBlank()) {
+                    continue;
+                }
+
+                if (solicitudes.size() >= 1000) {
+                    throw new BusinessValidationException(
+                            "El CSV admite un maximo de 1000 lecturas");
+                }
+
+                LecturaEmbalseRequest solicitud =
+                        convertirFilaCsv(
+                                embalseId, linea, numeroLinea);
+
+                if (!fechas.add(solicitud.fecha())) {
+                    throw new BusinessValidationException(
+                            "Fecha duplicada en la linea "
+                                    + numeroLinea);
+                }
+
+                solicitudes.add(solicitud);
+            }
+
+        } catch (IOException ex) {
+            throw new BusinessValidationException(
+                    "No se pudo leer el archivo CSV en formato UTF-8");
+        }
+
+        if (solicitudes.isEmpty()) {
+            throw new BusinessValidationException(
+                    "El archivo CSV no contiene lecturas");
+        }
+
+        return solicitudes;
+    }
+
+    private void validarEncabezadoCsv(String encabezado) {
+
+        String esperado =
+                "fecha,cota_msnm,caudal_entrada_m3s,caudal_salida_m3s";
+
+        if (encabezado == null) {
+            throw new BusinessValidationException(
+                    "El archivo CSV esta vacio");
+        }
+
+        String normalizado = encabezado
+                .replace("\uFEFF", "")
+                .trim();
+
+        if (!esperado.equals(normalizado)) {
+            throw new BusinessValidationException(
+                    "Encabezado CSV incorrecto. Se esperaba: "
+                            + esperado);
+        }
+    }
+
+    private LecturaEmbalseRequest convertirFilaCsv(
+            Integer embalseId, String linea, int numeroLinea) {
+
+        String[] columnas = linea.split(",", -1);
+
+        if (columnas.length != 4) {
+            throw new BusinessValidationException(
+                    "La linea " + numeroLinea
+                            + " debe contener cuatro columnas");
+        }
+
+        try {
+            return new LecturaEmbalseRequest(
+                    embalseId,
+                    LocalDate.parse(columnas[0].trim()),
+                    new BigDecimal(columnas[1].trim()),
+                    new BigDecimal(columnas[2].trim()),
+                    new BigDecimal(columnas[3].trim()));
+
+        } catch (DateTimeParseException | NumberFormatException ex) {
+            throw new BusinessValidationException(
+                    "Fecha o valor numerico invalido en la linea "
+                            + numeroLinea);
+        }
     }
 
     @Override
-    public Page<LecturaEmbalse> listarLecturas(Integer embalseId, Pageable pageable) {
-        throw new UnsupportedOperationException(TODO_MSG);
+    @Transactional(readOnly = true)
+    public Page<LecturaEmbalse> listarLecturas(
+            Integer embalseId, Pageable pageable) {
+
+        buscarEmbalse(embalseId);
+
+        return lecturaEmbalseRepository
+                .findByEmbalseIdOrderByFechaDesc(
+                        embalseId, pageable);
     }
 }
