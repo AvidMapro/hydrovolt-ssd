@@ -37,7 +37,7 @@ public class SecurityConfig {
             Usuario usuario = usuarioRepository.findByUsername(username)
                     .orElseThrow(() -> new UsernameNotFoundException("Usuario no encontrado: " + username));
             boolean cuentaNoBloqueada = usuario.getBloqueadoHasta() == null
-                    || usuario.getBloqueadoHasta().isBefore(LocalDateTime.now());
+                    || !usuario.getBloqueadoHasta().isAfter(LocalDateTime.now());
             return User.withUsername(usuario.getUsername())
                     .password(usuario.getPasswordHash())
                     .roles(usuario.getRol().name())
@@ -48,21 +48,25 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            CustomAuthSuccessHandler successHandler,
+            CustomAuthFailureHandler failureHandler) throws Exception {
         http
                 .addFilterBefore(iotApiKeyFilter, UsernamePasswordAuthenticationFilter.class)
                 .csrf(csrf -> csrf.ignoringRequestMatchers("/api/v1/telemetria/**"))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/css/**", "/js/**", "/images/**", "/login", "/403", "/error").permitAll()
                         .requestMatchers("/api/v1/telemetria/**").hasRole("IOT_SIMULATOR")
-                        .requestMatchers("/usuarios/**", "/auditoria/**", "/catalogo/**", "/embalses/**").hasRole("ADMIN")
+                        .requestMatchers("/admin/**", "/usuarios/**", "/auditoria/**", "/catalogo/**", "/embalses/**").hasRole("ADMIN")
                         .requestMatchers("/planta/**", "/simulacion/**", "/pedidos/**", "/historial/**", "/telemetria/**")
                         .hasAnyRole("JEFE_PLANTA", "ADMIN")
                         .anyRequest().authenticated()
                 )
                 .formLogin(form -> form
                         .loginPage("/login")
-                        .defaultSuccessUrl("/dashboard", true)
+                        .successHandler(successHandler)
+                        .failureHandler(failureHandler)
                         .permitAll()
                 )
                 .logout(logout -> logout
