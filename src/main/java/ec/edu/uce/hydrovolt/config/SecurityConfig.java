@@ -32,19 +32,12 @@ public class SecurityConfig {
     }
 
     @Bean
-    public UserDetailsService userDetailsService(
-            UsuarioRepository usuarioRepository) {
-
+    public UserDetailsService userDetailsService(UsuarioRepository usuarioRepository) {
         return username -> {
             Usuario usuario = usuarioRepository.findByUsername(username)
-                    .orElseThrow(() -> new UsernameNotFoundException(
-                            "Usuario no encontrado: " + username));
-
-            boolean cuentaNoBloqueada =
-                    usuario.getBloqueadoHasta() == null
-                    || !usuario.getBloqueadoHasta()
-                            .isAfter(LocalDateTime.now());
-
+                    .orElseThrow(() -> new UsernameNotFoundException("Usuario no encontrado: " + username));
+            boolean cuentaNoBloqueada = usuario.getBloqueadoHasta() == null
+                    || !usuario.getBloqueadoHasta().isAfter(LocalDateTime.now());
             return User.withUsername(usuario.getUsername())
                     .password(usuario.getPasswordHash())
                     .roles(usuario.getRol().name())
@@ -59,54 +52,23 @@ public class SecurityConfig {
             HttpSecurity http,
             CustomAuthSuccessHandler successHandler,
             CustomAuthFailureHandler failureHandler) throws Exception {
-
         http
-                .addFilterBefore(
-                        iotApiKeyFilter,
-                        UsernamePasswordAuthenticationFilter.class)
-
-                .csrf(csrf -> csrf
-                        .ignoringRequestMatchers("/api/v1/telemetria/**"))
-
+                .addFilterBefore(iotApiKeyFilter, UsernamePasswordAuthenticationFilter.class)
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/api/v1/telemetria/**"))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(
-                                "/css/**",
-                                "/js/**",
-                                "/images/**",
-                                "/login",
-                                "/403",
-                                "/error")
-                        .permitAll()
-
-                        .requestMatchers("/api/v1/telemetria/**")
-                        .hasRole("IOT_SIMULATOR")
-
-                        .requestMatchers(
-                                "/admin/**",
-                                "/usuarios/**",
-                                "/auditoria/**",
-                                "/catalogo/**",
-                                "/embalses/**")
-                        .hasRole("ADMIN")
-
-                        .requestMatchers(
-                                "/planta/**",
-                                "/simulacion/**",
-                                "/pedidos/**",
-                                "/historial/**",
-                                "/telemetria/**")
+                        .requestMatchers("/css/**", "/js/**", "/images/**", "/login", "/403", "/error").permitAll()
+                        .requestMatchers("/api/v1/telemetria/**").hasRole("IOT_SIMULATOR")
+                        .requestMatchers("/admin/**", "/usuarios/**", "/auditoria/**", "/catalogo/**", "/embalses/**").hasRole("ADMIN")
+                        .requestMatchers("/planta/**", "/simulacion/**", "/pedidos/**", "/historial/**", "/telemetria/**")
                         .hasAnyRole("JEFE_PLANTA", "ADMIN")
-
                         .anyRequest().authenticated()
                 )
-
                 .formLogin(form -> form
                         .loginPage("/login")
                         .successHandler(successHandler)
                         .failureHandler(failureHandler)
                         .permitAll()
                 )
-
                 .logout(logout -> logout
                         .logoutUrl("/logout")
                         .logoutSuccessUrl("/login?logout")
@@ -114,10 +76,7 @@ public class SecurityConfig {
                         .deleteCookies("JSESSIONID")
                         .permitAll()
                 )
-
-                .exceptionHandling(ex -> ex
-                        .accessDeniedPage("/403"));
-
+                .exceptionHandling(ex -> ex.accessDeniedPage("/403"));
         return http.build();
     }
 }
