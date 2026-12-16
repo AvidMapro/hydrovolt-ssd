@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="es"
+      xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::section})}">
+
+<head>
+    <title>Gestion de Usuarios - HydroVolt-SSD</title>
+</head>
+
+<body>
+<section>
+
+    <div class="mb-4">
+        <h1 class="h3 fw-bold mb-1">
+            <i class="bi bi-people-fill text-primary me-2"></i>
+            Gestión de usuarios y roles
+        </h1>
+        <p class="text-muted small mb-0">
+            Administración de cuentas y permisos de acceso a HydroVolt-SSD.
+        </p>
+    </div>
+
+    <!-- Indicadores -->
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-4">
+            <div th:replace="~{layout/base :: kpiCard(
+                'Total de usuarios',
+                ${totalUsuarios},
+                'Cuentas registradas',
+                'bi-people',
+                'border-primary')}">
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div th:replace="~{layout/base :: kpiCard(
+                'Usuarios activos',
+                ${usuariosActivos},
+                'Cuentas habilitadas',
+                'bi-person-check',
+                'border-success')}">
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div th:replace="~{layout/base :: kpiCard(
+                'Usuarios inactivos',
+                ${usuariosInactivos},
+                'Cuentas deshabilitadas',
+                'bi-person-x',
+                'border-danger')}">
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Formulario de registro -->
+    <div class="card border-0 shadow-sm mb-4">
+
+        <div class="card-header bg-white py-3">
+            <h2 class="h5 fw-bold mb-0">
+                <i class="bi bi-person-plus-fill text-primary me-2"></i>
+                Registrar nuevo usuario
+            </h2>
+        </div>
+
+        <div class="card-body">
+
+            <form th:action="@{/usuarios}" method="post"
+                  class="row g-3">
+
+                <div class="col-md-6">
+                    <label for="username" class="form-label fw-semibold">
+                        Nombre de usuario
+                    </label>
+
+                    <input type="text"
+                           id="username"
+                           name="username"
+                           class="form-control"
+                           minlength="3"
+                           maxlength="40"
+                           placeholder="Ej. jefe.nuevo"
+                           autocomplete="off"
+                           required>
+
+                    <div class="form-text">
+                        Entre 3 y 40 caracteres.
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <label for="password" class="form-label fw-semibold">
+                        Contraseña
+                    </label>
+
+                    <div class="input-group">
+                        <input type="password"
+                               id="password"
+                               name="password"
+                               class="form-control"
+                               minlength="8"
+                               maxlength="72"
+                               autocomplete="new-password"
+                               required>
+
+                        <button type="button"
+                                id="mostrarPassword"
+                                class="btn btn-outline-secondary"
+                                aria-label="Mostrar contraseña">
+                            <i class="bi bi-eye" id="iconoPassword"></i>
+                        </button>
+                    </div>
+
+                    <div class="form-text">
+                        Mínimo 8 caracteres y máximo 72 bytes.
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <label for="rol" class="form-label fw-semibold">
+                        Rol del usuario
+                    </label>
+
+                    <select id="rol"
+                            name="rol"
+                            class="form-select"
+                            required>
+
+                        <option value="">Seleccione un rol</option>
+
+                        <option th:each="rolDisponible : ${roles}"
+                                th:value="${rolDisponible.name()}"
+                                th:text="${rolDisponible.name() == 'ADMIN'
+                                    ? 'Administrador'
+                                    : 'Jefe de planta'}">
+                        </option>
+
+                    </select>
+                </div>
+
+                <div class="col-md-6">
+                    <label for="plantaId" class="form-label fw-semibold">
+                        Planta asignada
+                    </label>
+
+                    <select id="plantaId"
+                            name="plantaId"
+                            class="form-select">
+
+                        <option value="">Seleccione una planta</option>
+
+                        <option th:each="planta : ${plantas}"
+                                th:value="${planta.id}"
+                                th:text="${planta.nombre}">
+                        </option>
+
+                    </select>
+
+                    <div class="form-text">
+                        Obligatoria para el rol Jefe de planta.
+                    </div>
+                </div>
+
+                <div class="col-12">
+                    <div class="alert alert-light border small mb-0">
+                        <i class="bi bi-shield-lock text-primary me-2"></i>
+                        Las contraseñas se almacenan mediante hash BCrypt.
+                        Las operaciones administrativas quedan registradas
+                        en la auditoría del sistema.
+                    </div>
+                </div>
+
+                <div class="col-12 text-end">
+                    <button type="reset"
+                            class="btn btn-outline-secondary me-2">
+                        Limpiar
+                    </button>
+
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-person-plus me-1"></i>
+                        Crear usuario
+                    </button>
+                </div>
+
+            </form>
+        </div>
+    </div>
+
+    <!-- Tabla de usuarios -->
+    <div class="card border-0 shadow-sm">
+
+        <div class="card-header bg-white py-3
+                    d-flex justify-content-between align-items-center">
+
+            <h2 class="h5 fw-bold mb-0">
+                <i class="bi bi-list-ul text-primary me-2"></i>
+                Usuarios registrados
+            </h2>
+
+            <span class="badge text-bg-primary"
+                  th:text="${totalUsuarios + ' usuarios'}">
+                0 usuarios
+            </span>
+
+        </div>
+
+        <div class="card-body">
+
+            <div class="table-responsive">
+
+                <table class="table table-hover align-middle mb-0">
+
+                    <thead class="table-light">
+                    <tr>
+                        <th>ID</th>
+                        <th>Usuario</th>
+                        <th>Rol</th>
+                        <th>Planta</th>
+                        <th>Estado</th>
+                        <th>Intentos fallidos</th>
+                        <th>Bloqueado hasta</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                    </thead>
+
+                    <tbody>
+
+                    <tr th:if="${#lists.isEmpty(usuarios)}">
+                        <td colspan="8"
+                            class="text-center text-muted py-4">
+                            No existen usuarios registrados.
+                        </td>
+                    </tr>
+
+                    <tr th:each="usuario : ${usuarios}">
+
+                        <td th:text="${usuario.id}">1</td>
+
+                        <td class="fw-semibold">
+
+                            <i class="bi bi-person-circle text-secondary me-1"></i>
+
+                            <span th:text="${usuario.username}">
+                                usuario
+                            </span>
+
+                            <span th:if="${usuario.username == usuarioActual}"
+                                  class="badge text-bg-light border ms-1">
+                                Tú
+                            </span>
+
+                        </td>
+
+                        <td>
+                            <span class="badge"
+                                  th:classappend="${usuario.rol.name() == 'ADMIN'
+                                      ? 'text-bg-primary'
+                                      : 'text-bg-secondary'}"
+                                  th:text="${usuario.rol.name()}">
+                                ADMIN
+                            </span>
+                        </td>
+
+                        <td class="small"
+                            th:text="${usuario.planta != null
+                                ? usuario.planta.nombre
+                                : 'No aplica'}">
+                            No aplica
+                        </td>
+
+                        <td>
+                            <span class="badge"
+                                  th:classappend="${usuario.activo
+                                      ? 'text-bg-success'
+                                      : 'text-bg-danger'}"
+                                  th:text="${usuario.activo
+                                      ? 'Activo'
+                                      : 'Inactivo'}">
+                                Activo
+                            </span>
+                        </td>
+
+                        <td th:text="${usuario.intentosFallidos}">
+                            0
+                        </td>
+
+                        <td class="small"
+                            th:text="${usuario.bloqueadoHasta != null
+                                ? #temporals.format(
+                                    usuario.bloqueadoHasta,
+                                    'dd/MM/yyyy HH:mm')
+                                : 'Sin bloqueo registrado'}">
+                            Sin bloqueo registrado
+                        </td>
+
+                        <td class="text-end">
+
+                            <span th:if="${usuario.username == usuarioActual}"
+                                  class="text-muted small">
+
+                                <i class="bi bi-lock me-1"></i>
+                                Cuenta propia
+
+                            </span>
+
+                            <form th:if="${usuario.username != usuarioActual}"
+                                  th:action="@{/usuarios/{id}/estado(id=${usuario.id})}"
+                                  method="post"
+                                  class="d-inline"
+                                  onsubmit="return confirm('¿Confirma el cambio de estado de este usuario?');">
+
+                                <input type="hidden"
+                                       name="activo"
+                                       th:value="${!usuario.activo}">
+
+                                <button type="submit"
+                                        class="btn btn-sm"
+                                        th:classappend="${usuario.activo
+                                            ? 'btn-outline-danger'
+                                            : 'btn-outline-success'}">
+
+                                    <i class="bi"
+                                       th:classappend="${usuario.activo
+                                           ? 'bi-person-x'
+                                           : 'bi-person-check'}">
+                                    </i>
+
+                                    <span th:text="${usuario.activo
+                                        ? 'Desactivar'
+                                        : 'Activar'}">
+                                    </span>
+
+                                </button>
+
+                            </form>
+
+                        </td>
+
+                    </tr>
+
+                    </tbody>
+                </table>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+
+            const rol = document.getElementById('rol');
+            const planta = document.getElementById('plantaId');
+            const password = document.getElementById('password');
+            const boton = document.getElementById('mostrarPassword');
+            const icono = document.getElementById('iconoPassword');
+
+            function actualizarPlanta() {
+                const esJefe = rol.value === 'JEFE_PLANTA';
+
+                planta.required = esJefe;
+                planta.disabled = !esJefe;
+
+                if (!esJefe) {
+                    planta.value = '';
+                }
+            }
+
+            rol.addEventListener('change', actualizarPlanta);
+
+            rol.form.addEventListener('reset', () => {
+                setTimeout(actualizarPlanta, 0);
+            });
+
+            actualizarPlanta();
+
+            boton.addEventListener('click', () => {
+
+                const mostrar = password.type === 'password';
+
+                password.type = mostrar ? 'text' : 'password';
+
+                icono.className = mostrar
+                    ? 'bi bi-eye-slash'
+                    : 'bi bi-eye';
+
+                boton.setAttribute(
+                    'aria-label',
+                    mostrar ? 'Ocultar contraseña' : 'Mostrar contraseña'
+                );
+            });
+        });
+    </script>
+
+</section>
+</body>
+</html>
