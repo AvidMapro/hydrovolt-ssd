@@ -144,4 +144,27 @@ class AutonomiaServiceImplTest {
         AutonomiaDiagnosticoDto corteLargo = autonomiaService.diagnosticar(planta, consumo, 12);
         assertFalse(corteLargo.alcanzaCorte());
     }
+
+    @Test
+    @DisplayName("Validación de entradas nulas, negativas y consumo cero")
+    void validarEntradasInvalidasYConsumoCero() {
+        BigDecimal consumo = new BigDecimal("100");
+        assertThrows(IllegalArgumentException.class, () -> autonomiaService.diagnosticar(null, consumo));
+        assertThrows(IllegalArgumentException.class, () -> autonomiaService.diagnosticar(planta, null));
+        assertThrows(IllegalArgumentException.class, () -> autonomiaService.diagnosticar(planta, new BigDecimal("-1")));
+
+        assertThrows(IllegalArgumentException.class, () -> autonomiaService.calcularConsumoEspecificoInterpolado(null, new BigDecimal("50")));
+        assertThrows(IllegalArgumentException.class, () -> autonomiaService.calcularConsumoEspecificoInterpolado(planta, null));
+
+        AutonomiaDiagnosticoDto consumoCero = autonomiaService.diagnosticar(planta, BigDecimal.ZERO);
+        assertEquals(new BigDecimal("0.00"), consumoCero.autonomiaDieselHoras());
+        assertEquals(new BigDecimal("0.00"), consumoCero.autonomiaUpsMinutos());
+
+        planta.getGenerador().setPotenciaKw(BigDecimal.ZERO);
+        assertThrows(IllegalArgumentException.class, () -> autonomiaService.diagnosticar(planta, consumo));
+
+        planta.setGenerador(null);
+        assertThrows(IllegalArgumentException.class, () -> autonomiaService.diagnosticar(planta, consumo));
+        assertThrows(IllegalArgumentException.class, () -> autonomiaService.calcularConsumoEspecificoInterpolado(planta, new BigDecimal("60")));
+    }
 }
