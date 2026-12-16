@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="es"
+      xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::section})}">
+
+<head>
+    <title>Embalses y Semaforo | HydroVolt-SSD</title>
+</head>
+
+<body>
+<section>
+
+    <div class="mb-4">
+        <h1 class="h3 fw-bold">
+            <i class="bi bi-water text-primary me-2" aria-hidden="true"></i>
+            Embalses y Sem&aacute;foro
+        </h1>
+
+        <p class="text-muted mb-0">
+            Registro y seguimiento de las reservas hidroenerg&eacute;ticas.
+        </p>
+    </div>
+
+    <div class="alert alert-info">
+        <i class="bi bi-info-circle me-2" aria-hidden="true"></i>
+        Clasificaci&oacute;n preliminar basada en d&iacute;as de reserva.
+        El pron&oacute;stico de lluvia estar&aacute; disponible en el Sprint 2.
+        No representa una predicci&oacute;n oficial de cortes el&eacute;ctricos.
+    </div>
+
+    <!-- TARJETAS DE EMBALSES -->
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-6" th:each="embalse : ${embalses}">
+
+            <div class="card shadow-sm h-100"
+                 th:with="lectura=${ultimasLecturas[embalse.id]}"
+                 th:classappend="${lectura != null
+                    ? 'semaforo-' + #strings.toLowerCase(lectura.colorSemaforo.name())
+                    : ''}">
+
+                <div class="card-body">
+
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+
+                        <h2 class="h5 fw-bold mb-0"
+                            th:text="${embalse.nombre}">
+                            Embalse
+                        </h2>
+
+                        <span th:if="${lectura != null}"
+                              class="badge"
+                              th:classappend="${'badge-semaforo-' +
+                                #strings.toLowerCase(lectura.colorSemaforo.name())}"
+                              th:text="${lectura.colorSemaforo}">
+                            ESTADO
+                        </span>
+
+                        <span th:if="${lectura == null}"
+                              class="badge text-bg-secondary">
+                            Sin lecturas
+                        </span>
+
+                    </div>
+
+                    <div th:if="${lectura != null}">
+
+                        <small class="text-muted">
+                            D&iacute;as de reserva
+                        </small>
+
+                        <h3 class="display-6 fw-bold mb-1"
+                            th:text="${lectura.perdidaDiariaHm3.signum() <= 0
+                                ? 'En recuperacion'
+                                : lectura.diasReserva}">
+                            0
+                        </h3>
+
+                        <small class="text-muted">
+                            &Uacute;ltima lectura:
+                            <span th:text="${#temporals.format(lectura.fecha, 'dd/MM/yyyy')}">
+                            </span>
+                        </small>
+
+                        <hr>
+
+                        <div class="row g-3">
+
+                            <div class="col-6">
+                                <small class="text-muted">Cota</small>
+                                <div class="fw-semibold">
+                                    <span th:text="${lectura.cotaMsnm}"></span>
+                                    m s. n. m.
+                                </div>
+                            </div>
+
+                            <div class="col-6">
+                                <small class="text-muted">Agua &uacute;til</small>
+                                <div class="fw-semibold">
+                                    <span th:text="${lectura.aguaUtilHm3}"></span>
+                                    hm&sup3;
+                                </div>
+                            </div>
+
+                            <div class="col-6">
+                                <small class="text-muted">Caudal de entrada</small>
+                                <div class="fw-semibold">
+                                    <span th:text="${lectura.caudalEntradaM3s}"></span>
+                                    m&sup3;/s
+                                </div>
+                            </div>
+
+                            <div class="col-6">
+                                <small class="text-muted">Caudal de salida</small>
+                                <div class="fw-semibold">
+                                    <span th:text="${lectura.caudalSalidaM3s}"></span>
+                                    m&sup3;/s
+                                </div>
+                            </div>
+
+                            <div class="col-6">
+                                <small class="text-muted">P&eacute;rdida diaria neta</small>
+                                <div class="fw-semibold">
+                                    <span th:text="${lectura.perdidaDiariaHm3}"></span>
+                                    hm&sup3;/d&iacute;a
+                                </div>
+                            </div>
+
+                            <div class="col-6">
+                                <small class="text-muted">Lluvia prevista</small>
+                                <div class="fw-semibold text-secondary">
+                                    No disponible
+                                </div>
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                    <div th:if="${lectura == null}"
+                         class="text-center text-muted py-4">
+
+                        <i class="bi bi-inbox fs-1 d-block mb-2"
+                           aria-hidden="true"></i>
+
+                        No existen lecturas registradas.
+
+                    </div>
+
+                    <hr>
+
+                    <small class="text-muted">
+                        Rango operativo:
+                        <span th:text="${embalse.cotaMinimaMsnm}"></span>
+                        -
+                        <span th:text="${embalse.cotaMaximaMsnm}"></span>
+                        m s. n. m.
+                    </small>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- FORMULARIOS -->
+
+    <div class="row g-4 mb-4">
+
+        <!-- REGISTRO MANUAL -->
+
+        <div class="col-xl-7">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-header bg-white py-3">
+                    <h2 class="h5 mb-0">
+                        <i class="bi bi-pencil-square text-primary me-2"
+                           aria-hidden="true"></i>
+                        Registro manual de lecturas
+                    </h2>
+                </div>
+
+                <div class="card-body">
+
+                    <form th:action="@{/embalses/lecturas}" method="post">
+
+                        <div class="row g-3">
+
+                            <div class="col-md-6">
+
+                                <label for="embalseManual" class="form-label">
+                                    Embalse
+                                </label>
+
+                                <select id="embalseManual"
+                                        name="embalseId"
+                                        class="form-select"
+                                        required>
+
+                                    <option value="">Seleccione un embalse</option>
+
+                                    <option th:each="embalse : ${embalses}"
+                                            th:value="${embalse.id}"
+                                            th:text="${embalse.nombre}"
+                                            th:selected="${embalse.id == embalseSeleccionado}"
+                                            th:attr="data-min=${embalse.cotaMinimaMsnm},
+                                                     data-max=${embalse.cotaMaximaMsnm}">
+                                    </option>
+
+                                </select>
+                            </div>
+
+                            <div class="col-md-6">
+
+                                <label for="fecha" class="form-label">
+                                    Fecha de lectura
+                                </label>
+
+                                <input type="date"
+                                       id="fecha"
+                                       name="fecha"
+                                       class="form-control"
+                                       th:value="${fechaActual}"
+                                       required>
+
+                            </div>
+
+                            <div class="col-12">
+
+                                <label for="cotaMsnm" class="form-label">
+                                    Cota (m s. n. m.)
+                                </label>
+
+                                <input type="number"
+                                       id="cotaMsnm"
+                                       name="cotaMsnm"
+                                       class="form-control"
+                                       step="0.01"
+                                       required>
+
+                                <div id="rangoCota" class="form-text">
+                                    Seleccione un embalse.
+                                </div>
+
+                            </div>
+
+                            <div class="col-md-6">
+
+                                <label for="caudalEntrada" class="form-label">
+                                    Caudal de entrada (m&sup3;/s)
+                                </label>
+
+                                <input type="number"
+                                       id="caudalEntrada"
+                                       name="caudalEntradaM3s"
+                                       class="form-control"
+                                       min="0"
+                                       max="999999.99"
+                                       step="0.01"
+                                       required>
+
+                            </div>
+
+                            <div class="col-md-6">
+
+                                <label for="caudalSalida" class="form-label">
+                                    Caudal de salida (m&sup3;/s)
+                                </label>
+
+                                <input type="number"
+                                       id="caudalSalida"
+                                       name="caudalSalidaM3s"
+                                       class="form-control"
+                                       min="0"
+                                       max="999999.99"
+                                       step="0.01"
+                                       required>
+
+                            </div>
+
+                            <div class="col-12">
+
+                                <button type="submit"
+                                        class="btn btn-success w-100"
+                                        th:disabled="${#lists.isEmpty(embalses)}">
+
+                                    <i class="bi bi-save me-2"
+                                       aria-hidden="true"></i>
+
+                                    Registrar lectura
+
+                                </button>
+
+                            </div>
+                        </div>
+                    </form>
+
+                </div>
+            </div>
+        </div>
+
+        <!-- IMPORTACION CSV -->
+
+        <div class="col-xl-5">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-header bg-white py-3">
+
+                    <h2 class="h5 mb-0">
+                        <i class="bi bi-filetype-csv text-primary me-2"
+                           aria-hidden="true"></i>
+                        Importar lecturas CSV
+                    </h2>
+
+                </div>
+
+                <div class="card-body">
+
+                    <form th:if="${embalseSeleccionado != null}"
+                          id="formCsv"
+                          th:action="@{/embalses/{id}/importar-csv(id=${embalseSeleccionado})}"
+                          method="post"
+                          enctype="multipart/form-data">
+
+                        <div class="mb-3">
+
+                            <label for="embalseCsv" class="form-label">
+                                Embalse
+                            </label>
+
+                            <select id="embalseCsv"
+                                    class="form-select"
+                                    required>
+
+                                <option th:each="embalse : ${embalses}"
+                                        th:value="${embalse.id}"
+                                        th:text="${embalse.nombre}"
+                                        th:selected="${embalse.id == embalseSeleccionado}"
+                                        th:attr="data-url=@{/embalses/{id}/importar-csv(id=${embalse.id})}">
+                                </option>
+
+                            </select>
+
+                        </div>
+
+                        <div class="mb-3">
+
+                            <label for="archivoCsv" class="form-label">
+                                Archivo CSV
+                            </label>
+
+                            <input type="file"
+                                   id="archivoCsv"
+                                   name="archivo"
+                                   class="form-control"
+                                   accept=".csv,text/csv"
+                                   required>
+
+                            <div class="form-text">
+                                UTF-8. M&aacute;ximo 1 MB y 1000 lecturas.
+                            </div>
+
+                        </div>
+
+                        <div class="bg-light border rounded p-3 mb-3">
+
+                            <small class="fw-semibold">
+                                Formato requerido:
+                            </small>
+
+                            <pre class="small mb-0 mt-2 text-wrap">fecha,cota_msnm,caudal_entrada_m3s,caudal_salida_m3s
+2026-12-10,2132.50,100,200</pre>
+
+                            <small class="text-muted">
+                                Fecha AAAA-MM-DD y punto decimal.
+                                El ejemplo corresponde a Mazar.
+                            </small>
+
+                        </div>
+
+                        <button type="submit"
+                                class="btn btn-primary w-100">
+
+                            <i class="bi bi-upload me-2"
+                               aria-hidden="true"></i>
+
+                            Importar lecturas
+
+                        </button>
+
+                    </form>
+
+                    <p th:if="${embalseSeleccionado == null}"
+                       class="text-muted">
+                        No existen embalses disponibles.
+                    </p>
+
+                    <small class="text-muted d-block mt-3">
+                        Si una lectura del archivo es inv&aacute;lida,
+                        la importaci&oacute;n completa debe rechazarse.
+                    </small>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- HISTORIAL -->
+
+    <div class="card shadow-sm">
+
+        <div class="card-header bg-white py-3">
+
+            <h2 class="h5 mb-0">
+                <i class="bi bi-clock-history text-primary me-2"
+                   aria-hidden="true"></i>
+                Historial de lecturas
+            </h2>
+
+        </div>
+
+        <div class="card-body">
+
+            <form th:action="@{/embalses}"
+                  method="get"
+                  class="row g-2 align-items-end mb-3">
+
+                <div class="col-md-4">
+
+                    <label for="filtroEmbalse" class="form-label">
+                        Filtrar por embalse
+                    </label>
+
+                    <select id="filtroEmbalse"
+                            name="embalseId"
+                            class="form-select">
+
+                        <option th:each="embalse : ${embalses}"
+                                th:value="${embalse.id}"
+                                th:text="${embalse.nombre}"
+                                th:selected="${embalse.id == embalseSeleccionado}">
+                        </option>
+
+                    </select>
+
+                </div>
+
+                <div class="col-auto">
+
+                    <button type="submit"
+                            class="btn btn-outline-primary">
+
+                        <i class="bi bi-search me-1"
+                           aria-hidden="true"></i>
+
+                        Consultar
+
+                    </button>
+
+                </div>
+
+            </form>
+
+            <div class="table-responsive">
+
+                <table class="table table-hover align-middle">
+
+                    <thead class="table-light">
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Cota (m)</th>
+                        <th>Entrada (m&sup3;/s)</th>
+                        <th>Salida (m&sup3;/s)</th>
+                        <th>Agua &uacute;til (hm&sup3;)</th>
+                        <th>P&eacute;rdida (hm&sup3;/d&iacute;a)</th>
+                        <th>Reserva (d&iacute;as)</th>
+                        <th>Estado</th>
+                    </tr>
+                    </thead>
+
+                    <tbody>
+
+                    <tr th:each="lectura : ${historial.content}">
+
+                        <td th:text="${#temporals.format(lectura.fecha, 'dd/MM/yyyy')}"></td>
+
+                        <td th:text="${lectura.cotaMsnm}"></td>
+
+                        <td th:text="${lectura.caudalEntradaM3s}"></td>
+
+                        <td th:text="${lectura.caudalSalidaM3s}"></td>
+
+                        <td th:text="${lectura.aguaUtilHm3}"></td>
+
+                        <td th:text="${lectura.perdidaDiariaHm3}"></td>
+
+                        <td th:text="${lectura.perdidaDiariaHm3.signum() <= 0
+                                ? 'Recuperacion'
+                                : lectura.diasReserva}">
+                        </td>
+
+                        <td>
+
+                            <span class="badge"
+                                  th:classappend="${'badge-semaforo-' +
+                                    #strings.toLowerCase(lectura.colorSemaforo.name())}"
+                                  th:text="${lectura.colorSemaforo}">
+                            </span>
+
+                        </td>
+
+                    </tr>
+
+                    <tr th:if="${historial.empty}">
+
+                        <td colspan="8" class="text-center text-muted py-4">
+                            No hay lecturas disponibles en esta p&aacute;gina.
+                        </td>
+
+                    </tr>
+
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+
+                <small class="text-muted">
+
+                    Total de registros:
+                    <span th:text="${historial.totalElements}">0</span>
+
+                </small>
+
+                <nav th:if="${historial.totalPages > 0}"
+                     aria-label="Paginacion de lecturas">
+
+                    <ul class="pagination pagination-sm mb-0">
+
+                        <li class="page-item"
+                            th:classappend="${!historial.hasPrevious()} ? 'disabled' : ''">
+
+                            <a class="page-link"
+                               th:if="${historial.hasPrevious()}"
+                               th:href="@{/embalses(embalseId=${embalseSeleccionado},
+                                                    page=${historial.number - 1})}">
+                                Anterior
+                            </a>
+
+                            <span class="page-link"
+                                  th:unless="${historial.hasPrevious()}">
+                                Anterior
+                            </span>
+
+                        </li>
+
+                        <li class="page-item disabled">
+
+                            <span class="page-link"
+                                  th:text="${(historial.number + 1) + ' / ' + historial.totalPages}">
+                            </span>
+
+                        </li>
+
+                        <li class="page-item"
+                            th:classappend="${!historial.hasNext()} ? 'disabled' : ''">
+
+                            <a class="page-link"
+                               th:if="${historial.hasNext()}"
+                               th:href="@{/embalses(embalseId=${embalseSeleccionado},
+                                                    page=${historial.number + 1})}">
+                                Siguiente
+                            </a>
+
+                            <span class="page-link"
+                                  th:unless="${historial.hasNext()}">
+                                Siguiente
+                            </span>
+
+                        </li>
+
+                    </ul>
+                </nav>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+
+            const selector = document.getElementById('embalseManual');
+            const cota = document.getElementById('cotaMsnm');
+            const rango = document.getElementById('rangoCota');
+
+            function actualizarRango() {
+
+                const opcion = selector.selectedOptions[0];
+
+                if (!opcion || !opcion.value) {
+                    cota.removeAttribute('min');
+                    cota.removeAttribute('max');
+                    rango.textContent = 'Seleccione un embalse.';
+                    return;
+                }
+
+                cota.min = opcion.dataset.min;
+                cota.max = opcion.dataset.max;
+
+                rango.textContent =
+                    'Rango permitido: ' +
+                    opcion.dataset.min + ' - ' +
+                    opcion.dataset.max + ' m s. n. m.';
+            }
+
+            selector.addEventListener('change', actualizarRango);
+            actualizarRango();
+
+            const selectorCsv = document.getElementById('embalseCsv');
+            const formularioCsv = document.getElementById('formCsv');
+
+            if (selectorCsv && formularioCsv) {
+
+                selectorCsv.addEventListener('change', function () {
+
+                    const opcion = selectorCsv.selectedOptions[0];
+
+                    if (opcion && opcion.dataset.url) {
+                        formularioCsv.action = opcion.dataset.url;
+                    }
+                });
+            }
+        });
+    </script>
+
+</section>
+</body>
+</html>
