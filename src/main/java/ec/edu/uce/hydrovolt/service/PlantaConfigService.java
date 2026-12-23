@@ -16,4 +16,8 @@ public interface PlantaConfigService {
     List<Area> listarAreasPorPlanta(Integer plantaId);
 
     Area guardarArea(AreaRequest request);
+
+    Area actualizarArea(Integer areaId, AreaRequest request);
+
+    void eliminarArea(Integer areaId);
 }

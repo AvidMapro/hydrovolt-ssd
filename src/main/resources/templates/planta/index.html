@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="es"
+      xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::section})}">
+<head>
+    <title>Planta y Áreas P1–P4 - HydroVolt-SSD</title>
+</head>
+<body>
+<section>
+    <div class="mb-4">
+        <h1 class="h3 fw-bold mb-1">
+            <i class="bi bi-building text-primary me-2" aria-hidden="true"></i>
+            Configuración de Planta y Áreas P1–P4
+        </h1>
+        <p class="text-muted small mb-0">
+            Administración de infraestructura energética, tanque de diésel y prioridades de deslastre (RF-05 / RNF-03).
+        </p>
+    </div>
+
+    <div th:if="${sobrecargaTotal}" class="alert alert-warning d-flex align-items-center mb-3" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>
+        <span>
+            La carga total instalada (<strong th:text="${consumoTotalKw}">0.00</strong> kW) supera la potencia nominal
+            del generador (<strong th:text="${planta.generador.potenciaKw}">0.00</strong> kW).
+            Se requerirá deslastre de áreas no vitales ante un corte.
+        </span>
+    </div>
+
+    <div th:if="${dieselBajo}" class="alert alert-danger d-flex align-items-center mb-3" role="alert">
+        <i class="bi bi-fuel-pump-fill me-2" aria-hidden="true"></i>
+        <span>
+            Nivel crítico de combustible: el tanque está al <strong th:text="${porcentajeTanque}">0.00</strong> %
+            (por debajo del umbral preventivo del 20 %).
+        </span>
+    </div>
+
+    <!-- Tarjetas KPI -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-6 col-xl-3">
+            <div th:replace="~{layout/base :: kpiCard(
+                'Consumo total',
+                ${consumoTotalKw + ' kW'},
+                ${porcentajeCarga + ' % del generador'},
+                'bi-lightning-charge',
+                'border-primary')}">
+            </div>
+        </div>
+        <div class="col-md-6 col-xl-3">
+            <div th:replace="~{layout/base :: kpiCard(
+                'Carga vital P1',
+                ${consumoP1Kw + ' kW'},
+                ${'Máximo generador: ' + planta.generador.potenciaKw + ' kW'},
+                'bi-snow',
+                'border-danger')}">
+            </div>
+        </div>
+        <div class="col-md-6 col-xl-3">
+            <div th:replace="~{layout/base :: kpiCard(
+                'Diésel en tanque',
+                ${planta.dieselActualGal + ' gal'},
+                ${porcentajeTanque + ' % de ' + planta.capacidadTanqueGal + ' gal'},
+                'bi-fuel-pump',
+                ${dieselBajo ? 'border-danger' : 'border-success'})}">
+            </div>
+        </div>
+        <div class="col-md-6 col-xl-3">
+            <div th:replace="~{layout/base :: kpiCard(
+                'Áreas registradas',
+                ${#lists.size(areas)},
+                'Clasificación P1 a P4',
+                'bi-diagram-3',
+                'border-info')}">
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== SECCIÓN 1: CONFIGURACIÓN DE PLANTA ==================== -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h2 class="h5 fw-bold mb-0">
+                <i class="bi bi-sliders text-primary me-2" aria-hidden="true"></i>
+                Datos generales y equipos asignados
+            </h2>
+            <span class="badge text-bg-secondary" th:text="${'RUC ' + planta.ruc}">RUC 1799999999001</span>
+        </div>
+        <div class="card-body">
+            <form th:action="@{/planta/{id}(id=${planta.id})}" method="post" class="row g-3">
+                <div class="col-md-8">
+                    <label for="plantaNombre" class="form-label fw-semibold">Nombre de la planta</label>
+                    <input type="text"
+                           id="plantaNombre"
+                           name="nombre"
+                           class="form-control"
+                           maxlength="100"
+                           th:value="${planta.nombre}"
+                           required>
+                </div>
+
+                <div class="col-md-4">
+                    <label for="plantaRuc" class="form-label fw-semibold">RUC (13 dígitos)</label>
+                    <input type="text"
+                           id="plantaRuc"
+                           name="ruc"
+                           class="form-control"
+                           minlength="13"
+                           maxlength="13"
+                           pattern="[0-9]{13}"
+                           th:value="${planta.ruc}"
+                           required>
+                </div>
+
+                <div class="col-md-3">
+                    <label for="capacidadTanque" class="form-label fw-semibold">Capacidad tanque (gal)</label>
+                    <input type="number"
+                           id="capacidadTanque"
+                           name="capacidadTanqueGal"
+                           class="form-control"
+                           step="0.01"
+                           min="0.01"
+                           th:value="${planta.capacidadTanqueGal}"
+                           required>
+                </div>
+
+                <div class="col-md-3">
+                    <label for="dieselActual" class="form-label fw-semibold">Diésel actual (gal)</label>
+                    <input type="number"
+                           id="dieselActual"
+                           name="dieselActualGal"
+                           class="form-control"
+                           step="0.01"
+                           min="0.00"
+                           th:value="${planta.dieselActualGal}"
+                           required>
+                </div>
+
+                <div class="col-md-3">
+                    <label for="generadorId" class="form-label fw-semibold">Generador diésel</label>
+                    <select id="generadorId" name="generadorId" class="form-select" required>
+                        <option th:each="gen : ${generadores}"
+                                th:value="${gen.id}"
+                                th:selected="${planta.generador != null and gen.id == planta.generador.id}"
+                                th:text="${gen.marca + ' ' + gen.modelo + ' (' + gen.potenciaKw + ' kW)'}">
+                            Caterpillar C9 (250.00 kW)
+                        </option>
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <label for="upsId" class="form-label fw-semibold">Batería UPS</label>
+                    <select id="upsId" name="upsId" class="form-select">
+                        <option value="">Sin UPS asignada</option>
+                        <option th:each="ups : ${upsList}"
+                                th:value="${ups.id}"
+                                th:selected="${planta.ups != null and ups.id == planta.ups.id}"
+                                th:text="${ups.marca + ' ' + ups.modelo + ' (' + ups.capacidadWh + ' Wh)'}">
+                            APC Smart-UPS SRT
+                        </option>
+                    </select>
+                </div>
+
+                <div class="col-12 d-flex justify-content-between align-items-center pt-2">
+                    <small class="text-muted">
+                        <i class="bi bi-shield-check text-success me-1" aria-hidden="true"></i>
+                        El generador asignado debe cubrir siempre al menos la carga vital P1
+                        (<strong th:text="${consumoP1Kw}">0.00</strong> kW).
+                    </small>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-save me-1" aria-hidden="true"></i>Guardar configuración
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== SECCIÓN 2: ÁREAS OPERATIVAS P1–P4 ==================== -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h2 class="h5 fw-bold mb-0">
+                <i class="bi bi-layers text-primary me-2" aria-hidden="true"></i>
+                Áreas operativas y prioridades de deslastre (P1–P4)
+            </h2>
+            <span class="badge text-bg-primary" th:text="${#lists.size(areas) + ' áreas'}">0 áreas</span>
+        </div>
+
+        <div class="card-body">
+            <div class="alert alert-light border small mb-4">
+                <i class="bi bi-snow text-primary me-2" aria-hidden="true"></i>
+                <strong>Regla de Oro (RNF-03):</strong> toda área de cadena de frío debe clasificarse como
+                <strong>P1 (Vital)</strong> y nunca podrá apagarse durante un plan de deslastre.
+            </div>
+
+            <!-- Formulario nueva área -->
+            <form th:action="@{/planta/areas}" method="post" class="row g-3 mb-4 p-3 bg-light rounded border">
+                <input type="hidden" name="plantaId" th:value="${planta.id}">
+                <div class="col-12">
+                    <span class="fw-semibold small text-uppercase text-secondary">Registrar nueva área</span>
+                </div>
+
+                <div class="col-md-4">
+                    <label for="nuevaAreaNombre" class="form-label small fw-semibold">Nombre del área</label>
+                    <input type="text"
+                           id="nuevaAreaNombre"
+                           name="nombre"
+                           class="form-control form-control-sm"
+                           maxlength="100"
+                           placeholder="Ej. Cuarto de refrigeración auxiliar"
+                           required>
+                </div>
+
+                <div class="col-md-2">
+                    <label for="nuevaAreaConsumo" class="form-label small fw-semibold">Consumo (kW)</label>
+                    <input type="number"
+                           id="nuevaAreaConsumo"
+                           name="consumoKw"
+                           class="form-control form-control-sm"
+                           step="0.01"
+                           min="0.00"
+                           placeholder="15.00"
+                           required>
+                </div>
+
+                <div class="col-md-2">
+                    <label for="nuevaAreaPrioridad" class="form-label small fw-semibold">Prioridad</label>
+                    <select id="nuevaAreaPrioridad" name="prioridad" class="form-select form-select-sm" required>
+                        <option th:each="prio : ${prioridades}"
+                                th:value="${prio.name()}"
+                                th:text="${prio.name()}">P1</option>
+                    </select>
+                </div>
+
+                <div class="col-md-2 d-flex align-items-end">
+                    <div class="form-check mb-1">
+                        <input class="form-check-input"
+                               type="checkbox"
+                               id="nuevaAreaCadenaFrio"
+                               name="esCadenaFrio"
+                               value="true">
+                        <label class="form-check-label small fw-semibold" for="nuevaAreaCadenaFrio">
+                            Cadena de frío
+                        </label>
+                    </div>
+                </div>
+
+                <div class="col-md-2 d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary btn-sm w-100">
+                        <i class="bi bi-plus-circle me-1" aria-hidden="true"></i>Agregar área
+                    </button>
+                </div>
+            </form>
+
+            <!-- Tabla de áreas -->
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                    <tr>
+                        <th scope="col">Área operativa</th>
+                        <th scope="col">Prioridad</th>
+                        <th scope="col">Cadena de frío</th>
+                        <th scope="col" class="text-end">Consumo (kW)</th>
+                        <th scope="col" class="text-end">Acciones</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(areas)}">
+                        <td colspan="5" class="text-center text-muted py-4">
+                            No existen áreas configuradas en esta planta.
+                        </td>
+                    </tr>
+                    <tr th:each="area : ${areas}">
+                        <td class="fw-semibold" th:text="${area.nombre}">Área</td>
+                        <td>
+                            <span class="badge"
+                                  th:classappend="${area.prioridad.name() == 'P1'
+                                      ? 'text-bg-danger'
+                                      : (area.prioridad.name() == 'P2'
+                                      ? 'text-bg-warning'
+                                      : (area.prioridad.name() == 'P3'
+                                      ? 'text-bg-info'
+                                      : 'text-bg-secondary'))}"
+                                  th:text="${area.prioridad.name()}">P1</span>
+                        </td>
+                        <td>
+                            <span th:if="${area.esCadenaFrio}" class="badge text-bg-primary">
+                                <i class="bi bi-snow me-1" aria-hidden="true"></i>Protegida P1
+                            </span>
+                            <span th:unless="${area.esCadenaFrio}" class="text-muted small">No</span>
+                        </td>
+                        <td class="text-end fw-semibold"
+                            th:text="${#numbers.formatDecimal(area.consumoKw, 1, 2)}">25.00</td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1">
+                                <button type="button"
+                                        class="btn btn-outline-secondary btn-sm btn-editar-area"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#modalEditarArea"
+                                        th:attr="data-url=@{/planta/areas/{id}(id=${area.id})},
+                                                 data-nombre=${area.nombre},
+                                                 data-consumo=${area.consumoKw},
+                                                 data-prioridad=${area.prioridad.name()},
+                                                 data-frio=${area.esCadenaFrio}">
+                                    <i class="bi bi-pencil-square" aria-hidden="true"></i> Editar
+                                </button>
+                                <form th:action="@{/planta/areas/{id}/eliminar(id=${area.id})}"
+                                      method="post"
+                                      class="d-inline">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                                        <i class="bi bi-trash" aria-hidden="true"></i> Eliminar
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Editar Área -->
+    <div class="modal fade" id="modalEditarArea" tabindex="-1" aria-labelledby="modalEditarAreaLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form id="formEditarArea" method="post" th:action="@{/planta/areas/0}">
+                    <input type="hidden" name="plantaId" th:value="${planta.id}">
+                    <div class="modal-header">
+                        <h2 class="modal-title fs-5 fw-bold" id="modalEditarAreaLabel">Editar área operativa</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <div class="modal-body row g-3">
+                        <div class="col-12">
+                            <label for="editAreaNombre" class="form-label fw-semibold">Nombre del área</label>
+                            <input type="text"
+                                   id="editAreaNombre"
+                                   name="nombre"
+                                   class="form-control"
+                                   maxlength="100"
+                                   required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="editAreaConsumo" class="form-label fw-semibold">Consumo (kW)</label>
+                            <input type="number"
+                                   id="editAreaConsumo"
+                                   name="consumoKw"
+                                   class="form-control"
+                                   step="0.01"
+                                   min="0.00"
+                                   required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="editAreaPrioridad" class="form-label fw-semibold">Prioridad</label>
+                            <select id="editAreaPrioridad" name="prioridad" class="form-select" required>
+                                <option th:each="prio : ${prioridades}"
+                                        th:value="${prio.name()}"
+                                        th:text="${prio.name()}">P1</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input class="form-check-input"
+                                       type="checkbox"
+                                       id="editAreaCadenaFrio"
+                                       name="esCadenaFrio"
+                                       value="true">
+                                <label class="form-check-label fw-semibold" for="editAreaCadenaFrio">
+                                    Pertenece a la cadena de frío (obligatoriamente P1)
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-primary">Guardar cambios</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            function sincronizarCadenaFrio(selectPrioridad, checkFrio) {
+                if (!selectPrioridad || !checkFrio) {
+                    return;
+                }
+                const esP1 = selectPrioridad.value === 'P1';
+                if (!esP1) {
+                    checkFrio.checked = false;
+                }
+                checkFrio.disabled = !esP1;
+            }
+
+            const nuevaPrioridad = document.getElementById('nuevaAreaPrioridad');
+            const nuevaFrio = document.getElementById('nuevaAreaCadenaFrio');
+            if (nuevaPrioridad && nuevaFrio) {
+                nuevaPrioridad.addEventListener('change', () => sincronizarCadenaFrio(nuevaPrioridad, nuevaFrio));
+                sincronizarCadenaFrio(nuevaPrioridad, nuevaFrio);
+            }
+
+            const editPrioridad = document.getElementById('editAreaPrioridad');
+            const editFrio = document.getElementById('editAreaCadenaFrio');
+            if (editPrioridad && editFrio) {
+                editPrioridad.addEventListener('change', () => sincronizarCadenaFrio(editPrioridad, editFrio));
+            }
+
+            const modalEditar = document.getElementById('modalEditarArea');
+            const formEditar = document.getElementById('formEditarArea');
+            if (modalEditar && formEditar) {
+                modalEditar.addEventListener('show.bs.modal', (event) => {
+                    const boton = event.relatedTarget;
+                    if (!boton?.dataset.url) {
+                        return;
+                    }
+                    formEditar.action = boton.dataset.url;
+                    document.getElementById('editAreaNombre').value = boton.dataset.nombre ?? '';
+                    document.getElementById('editAreaConsumo').value = boton.dataset.consumo ?? '';
+                    editPrioridad.value = boton.dataset.prioridad ?? 'P1';
+                    editFrio.checked = boton.dataset.frio === 'true';
+                    sincronizarCadenaFrio(editPrioridad, editFrio);
+                });
+            }
+        });
+    </script>
+</section>
+</body>
+</html>

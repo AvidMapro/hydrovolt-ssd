@@ -13,4 +13,8 @@ public interface AreaRepository extends JpaRepository<Area, Integer> {
     List<Area> findByPlantaIdAndPrioridad(Integer plantaId, PrioridadArea prioridad);
 
     boolean existsByPlantaIdAndNombreIgnoreCase(Integer plantaId, String nombre);
+
+    boolean existsByPlantaIdAndNombreIgnoreCaseAndIdNot(Integer plantaId, String nombre, Integer id);
+
+    long countByPlantaIdAndPrioridadAndIdNot(Integer plantaId, PrioridadArea prioridad, Integer id);
 }
