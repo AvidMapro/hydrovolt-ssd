@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 public record AreaRequest(
         @NotNull Integer plantaId,
         @NotBlank @Size(max = 100) String nombre,
-        @NotNull @DecimalMin("0.00") BigDecimal consumoKw,
+        @NotNull @DecimalMin("0.01") BigDecimal consumoKw,
         @NotNull PrioridadArea prioridad,
         boolean esCadenaFrio
 ) {

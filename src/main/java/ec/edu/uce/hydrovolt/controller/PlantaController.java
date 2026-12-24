@@ -2,10 +2,9 @@ package ec.edu.uce.hydrovolt.controller;
 
 import ec.edu.uce.hydrovolt.dto.planta.AreaRequest;
 import ec.edu.uce.hydrovolt.dto.planta.PlantaConfigRequest;
+import ec.edu.uce.hydrovolt.dto.planta.PlantaResumenDto;
 import ec.edu.uce.hydrovolt.exception.BusinessValidationException;
 import ec.edu.uce.hydrovolt.exception.ResourceNotFoundException;
-import ec.edu.uce.hydrovolt.model.Area;
-import ec.edu.uce.hydrovolt.model.Planta;
 import ec.edu.uce.hydrovolt.model.enums.PrioridadArea;
 import ec.edu.uce.hydrovolt.service.CatalogoEquiposService;
 import ec.edu.uce.hydrovolt.service.PlantaConfigService;
@@ -19,11 +18,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
-
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.util.List;
 
 @Controller
 @RequestMapping("/planta")
@@ -32,8 +28,6 @@ public class PlantaController {
     private static final String REDIRECT_PLANTA = "redirect:/planta";
     private static final String ATTR_EXITO = "mensajeExito";
     private static final String ATTR_ERROR = "mensajeError";
-    private static final BigDecimal CIEN = new BigDecimal("100");
-    private static final BigDecimal UMBRAL_DIESEL_BAJO = new BigDecimal("20.00");
 
     private final PlantaConfigService plantaConfigService;
     private final CatalogoEquiposService catalogoEquiposService;
@@ -47,30 +41,16 @@ public class PlantaController {
 
     @GetMapping
     public String verConfiguracion(Model model) {
-        Planta planta = plantaConfigService.obtenerPlantaPrincipal();
-        List<Area> areas = plantaConfigService.listarAreasPorPlanta(planta.getId());
+        PlantaResumenDto resumen = plantaConfigService.obtenerResumenPlanta();
 
-        BigDecimal consumoTotalKw = sumarConsumo(areas, null);
-        BigDecimal consumoP1Kw = sumarConsumo(areas, PrioridadArea.P1);
-        BigDecimal potenciaGenerador = planta.getGenerador().getPotenciaKw();
-
-        BigDecimal porcentajeCarga = calcularPorcentaje(consumoTotalKw, potenciaGenerador);
-        BigDecimal porcentajeTanque = calcularPorcentaje(
-                planta.getDieselActualGal(), planta.getCapacidadTanqueGal());
-
-        model.addAttribute("planta", planta);
-        model.addAttribute("areas", areas);
+        model.addAttribute("resumen", resumen);
+        model.addAttribute("planta", resumen.planta());
+        model.addAttribute("areas", plantaConfigService.listarAreasPorPlanta(resumen.planta().getId()));
         model.addAttribute("generadores", catalogoEquiposService.listarGeneradores());
         model.addAttribute("upsList", catalogoEquiposService.listarUps());
         model.addAttribute("prioridades", PrioridadArea.values());
-        model.addAttribute("consumoTotalKw", consumoTotalKw);
-        model.addAttribute("consumoP1Kw", consumoP1Kw);
-        model.addAttribute("porcentajeCarga", porcentajeCarga);
-        model.addAttribute("porcentajeTanque", porcentajeTanque);
-        model.addAttribute("dieselBajo", porcentajeTanque.compareTo(UMBRAL_DIESEL_BAJO) < 0);
-        model.addAttribute("sobrecargaTotal", consumoTotalKw.compareTo(potenciaGenerador) > 0);
 
-        return "planta/index";
+        return "planta/configuracion";
     }
 
     @PostMapping("/{id}")
@@ -114,6 +94,18 @@ public class PlantaController {
         return REDIRECT_PLANTA;
     }
 
+    @PostMapping("/areas/{id}/estado")
+    public String cambiarEstadoArea(
+            @PathVariable Integer id,
+            @RequestParam boolean activo,
+            RedirectAttributes redirectAttributes) {
+        plantaConfigService.cambiarEstadoArea(id, activo);
+        redirectAttributes.addFlashAttribute(
+                ATTR_EXITO,
+                activo ? "Área activada correctamente." : "Área desactivada correctamente.");
+        return REDIRECT_PLANTA;
+    }
+
     @PostMapping("/areas/{id}/eliminar")
     public String eliminarArea(
             @PathVariable Integer id,
@@ -130,21 +122,6 @@ public class PlantaController {
             RedirectAttributes redirectAttributes) {
         redirectAttributes.addFlashAttribute(ATTR_ERROR, ex.getMessage());
         return REDIRECT_PLANTA;
-    }
-
-    private BigDecimal sumarConsumo(List<Area> areas, PrioridadArea prioridad) {
-        return areas.stream()
-                .filter(area -> prioridad == null || area.getPrioridad() == prioridad)
-                .map(Area::getConsumoKw)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(2, RoundingMode.HALF_UP);
-    }
-
-    private BigDecimal calcularPorcentaje(BigDecimal parte, BigDecimal total) {
-        if (total == null || total.signum() <= 0) {
-            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        }
-        return parte.multiply(CIEN).divide(total, 2, RoundingMode.HALF_UP);
     }
 
     private boolean tieneErroresValidacion(
