@@ -41,6 +41,9 @@ public class Area {
     @Column(name = "es_cadena_frio", nullable = false)
     private boolean esCadenaFrio;
 
+    @Column(name = "activo", nullable = false)
+    private boolean activo = true;
+
     public Area() {
     }
 
@@ -90,5 +93,13 @@ public class Area {
 
     public void setEsCadenaFrio(boolean esCadenaFrio) {
         this.esCadenaFrio = esCadenaFrio;
+    }
+
+    public boolean isActivo() {
+        return activo;
+    }
+
+    public void setActivo(boolean activo) {
+        this.activo = activo;
     }
 }

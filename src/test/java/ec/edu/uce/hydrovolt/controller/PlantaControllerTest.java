@@ -2,6 +2,7 @@ package ec.edu.uce.hydrovolt.controller;
 
 import ec.edu.uce.hydrovolt.model.Area;
 import ec.edu.uce.hydrovolt.model.Planta;
+import ec.edu.uce.hydrovolt.model.enums.PrioridadArea;
 import ec.edu.uce.hydrovolt.repository.AreaRepository;
 import ec.edu.uce.hydrovolt.repository.PlantaRepository;
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,8 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -47,13 +50,16 @@ class PlantaControllerTest {
 
     @Test
     @WithMockUser(username = "jefe.planta", roles = "JEFE_PLANTA")
-    void jefePlantaPuedeVerConfiguracionConSemillas() throws Exception {
+    void jefePlantaPuedeVerConfiguracionConResumenPorPrioridad() throws Exception {
         mockMvc.perform(get("/planta"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Lácteos del Pichincha")))
                 .andExpect(content().string(containsString("1799999999001")))
-                .andExpect(content().string(containsString("180.00 kW")))
                 .andExpect(content().string(containsString("70.00 kW")))
+                .andExpect(content().string(containsString("50.00 kW")))
+                .andExpect(content().string(containsString("40.00 kW")))
+                .andExpect(content().string(containsString("20.00 kW")))
+                .andExpect(content().string(containsString("180.00 kW")))
                 .andExpect(content().string(containsString("Tanques de enfriamiento de leche cruda")));
     }
 
@@ -106,7 +112,7 @@ class PlantaControllerTest {
 
     @Test
     @WithMockUser(username = "jefe.planta", roles = "JEFE_PLANTA")
-    void crudAreasYProteccionCadenaDeFrioYValidaciones() throws Exception {
+    void crudAreasEstadoYProteccionUltimaP1() throws Exception {
         Planta planta = plantaRepository.findFirstByOrderByIdAsc().orElseThrow();
 
         // Alta valida de area P4
@@ -125,6 +131,21 @@ class PlantaControllerTest {
                 .filter(a -> "Taller de mantenimiento".equals(a.getNombre()))
                 .findFirst()
                 .orElseThrow();
+
+        // Desactivar y reactivar area P4
+        mockMvc.perform(post("/planta/areas/" + creada.getId() + "/estado")
+                        .with(csrf())
+                        .param("activo", "false"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/planta"))
+                .andExpect(flash().attributeExists("mensajeExito"));
+
+        mockMvc.perform(post("/planta/areas/" + creada.getId() + "/estado")
+                        .with(csrf())
+                        .param("activo", "true"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/planta"))
+                .andExpect(flash().attributeExists("mensajeExito"));
 
         // Actualizacion valida
         mockMvc.perform(post("/planta/areas/" + creada.getId())
@@ -145,12 +166,12 @@ class PlantaControllerTest {
                 .andExpect(redirectedUrl("/planta"))
                 .andExpect(flash().attributeExists("mensajeExito"));
 
-        // Error Bean Validation en alta y edicion
+        // Error Bean Validation: potencia = 0 rechazada
         mockMvc.perform(post("/planta/areas")
                         .with(csrf())
                         .param("plantaId", String.valueOf(planta.getId()))
-                        .param("nombre", "")
-                        .param("consumoKw", "-1")
+                        .param("nombre", "Area sin potencia")
+                        .param("consumoKw", "0.00")
                         .param("prioridad", "P4"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/planta"))
@@ -166,14 +187,20 @@ class PlantaControllerTest {
                 .andExpect(redirectedUrl("/planta"))
                 .andExpect(flash().attributeExists("mensajeError"));
 
-        // Error RNF-03: cadena de frio con prioridad P2
-        mockMvc.perform(post("/planta/areas")
+        // Bloqueo obligatorio al desactivar la última área P1 activa
+        List<Area> areasP1 = areaRepository.findByPlantaIdAndPrioridadAndActivoTrue(
+                planta.getId(), PrioridadArea.P1);
+        for (int i = 0; i < areasP1.size() - 1; i++) {
+            mockMvc.perform(post("/planta/areas/" + areasP1.get(i).getId() + "/estado")
+                            .with(csrf())
+                            .param("activo", "false"))
+                    .andExpect(status().is3xxRedirection())
+                    .andExpect(flash().attributeExists("mensajeExito"));
+        }
+        Area ultimaP1 = areasP1.getLast();
+        mockMvc.perform(post("/planta/areas/" + ultimaP1.getId() + "/estado")
                         .with(csrf())
-                        .param("plantaId", String.valueOf(planta.getId()))
-                        .param("nombre", "Cámara ilegal P2")
-                        .param("consumoKw", "15.00")
-                        .param("prioridad", "P2")
-                        .param("esCadenaFrio", "true"))
+                        .param("activo", "false"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/planta"))
                 .andExpect(flash().attributeExists("mensajeError"));

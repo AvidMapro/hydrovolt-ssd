@@ -17,59 +17,89 @@
         </p>
     </div>
 
-    <div th:if="${sobrecargaTotal}" class="alert alert-warning d-flex align-items-center mb-3" role="alert">
+    <!-- Banner inmediato de alerta de sobrecarga P1 -->
+    <div th:if="${resumen.alertaSobrecargaP1}" class="alert alert-danger d-flex align-items-center mb-3" role="alert">
+        <i class="bi bi-exclamation-octagon-fill fs-5 me-2" aria-hidden="true"></i>
+        <div>
+            <strong class="d-block">Alerta crítica de sobrecarga vital P1</strong>
+            <span th:text="${resumen.mensajeAlertaP1}">
+                La potencia vital P1 supera la capacidad nominal del generador.
+            </span>
+        </div>
+    </div>
+
+    <div th:if="${!resumen.alertaSobrecargaP1 and resumen.sobrecargaTotal}"
+         class="alert alert-warning d-flex align-items-center mb-3" role="alert">
         <i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>
         <span>
-            La carga total instalada (<strong th:text="${consumoTotalKw}">0.00</strong> kW) supera la potencia nominal
-            del generador (<strong th:text="${planta.generador.potenciaKw}">0.00</strong> kW).
+            La carga total activa (<strong th:text="${resumen.consumoTotalKw}">0.00</strong> kW) supera la potencia
+            nominal del generador (<strong th:text="${resumen.capacidadGeneradorKw}">0.00</strong> kW).
             Se requerirá deslastre de áreas no vitales ante un corte.
         </span>
     </div>
 
-    <div th:if="${dieselBajo}" class="alert alert-danger d-flex align-items-center mb-3" role="alert">
+    <div th:if="${resumen.dieselBajo}" class="alert alert-danger d-flex align-items-center mb-3" role="alert">
         <i class="bi bi-fuel-pump-fill me-2" aria-hidden="true"></i>
         <span>
-            Nivel crítico de combustible: el tanque está al <strong th:text="${porcentajeTanque}">0.00</strong> %
+            Nivel crítico de combustible: el tanque está al <strong th:text="${resumen.porcentajeTanque}">0.00</strong> %
             (por debajo del umbral preventivo del 20 %).
         </span>
     </div>
 
-    <!-- Tarjetas KPI -->
+    <!-- Tarjetas resumen por prioridad (P1–P4) y carga total -->
     <div class="row g-3 mb-4">
-        <div class="col-md-6 col-xl-3">
+        <div class="col-md-6 col-xl-2">
             <div th:replace="~{layout/base :: kpiCard(
-                'Consumo total',
-                ${consumoTotalKw + ' kW'},
-                ${porcentajeCarga + ' % del generador'},
-                'bi-lightning-charge',
-                'border-primary')}">
-            </div>
-        </div>
-        <div class="col-md-6 col-xl-3">
-            <div th:replace="~{layout/base :: kpiCard(
-                'Carga vital P1',
-                ${consumoP1Kw + ' kW'},
-                ${'Máximo generador: ' + planta.generador.potenciaKw + ' kW'},
+                'P1 Vital',
+                ${resumen.totalP1Kw + ' kW'},
+                'Cadena de frío protegida',
                 'bi-snow',
                 'border-danger')}">
             </div>
         </div>
-        <div class="col-md-6 col-xl-3">
+        <div class="col-md-6 col-xl-2">
             <div th:replace="~{layout/base :: kpiCard(
-                'Diésel en tanque',
-                ${planta.dieselActualGal + ' gal'},
-                ${porcentajeTanque + ' % de ' + planta.capacidadTanqueGal + ' gal'},
-                'bi-fuel-pump',
-                ${dieselBajo ? 'border-danger' : 'border-success'})}">
+                'P2 Crítica',
+                ${resumen.totalP2Kw + ' kW'},
+                'Requiere aprobación',
+                'bi-exclamation-diamond',
+                'border-warning')}">
             </div>
         </div>
-        <div class="col-md-6 col-xl-3">
+        <div class="col-md-6 col-xl-2">
             <div th:replace="~{layout/base :: kpiCard(
-                'Áreas registradas',
-                ${#lists.size(areas)},
-                'Clasificación P1 a P4',
-                'bi-diagram-3',
-                'border-info')}">
+                'P3 Diferible',
+                ${resumen.totalP3Kw + ' kW'},
+                'Deslastre secundario',
+                'bi-gear',
+                'border-primary')}">
+            </div>
+        </div>
+        <div class="col-md-6 col-xl-2">
+            <div th:replace="~{layout/base :: kpiCard(
+                'P4 Prescindible',
+                ${resumen.totalP4Kw + ' kW'},
+                'Primer deslastre',
+                'bi-lightbulb',
+                'border-secondary')}">
+            </div>
+        </div>
+        <div class="col-md-6 col-xl-2">
+            <div th:replace="~{layout/base :: kpiCard(
+                'Carga total',
+                ${resumen.consumoTotalKw + ' kW'},
+                ${resumen.porcentajeCarga + ' % de ' + resumen.capacidadGeneradorKw + ' kW'},
+                'bi-lightning-charge',
+                'border-dark')}">
+            </div>
+        </div>
+        <div class="col-md-6 col-xl-2">
+            <div th:replace="~{layout/base :: kpiCard(
+                'Diésel tanque',
+                ${planta.dieselActualGal + ' gal'},
+                ${resumen.porcentajeTanque + ' % de ' + planta.capacidadTanqueGal + ' gal'},
+                'bi-fuel-pump',
+                ${resumen.dieselBajo ? 'border-danger' : 'border-success'})}">
             </div>
         </div>
     </div>
@@ -161,8 +191,8 @@
                 <div class="col-12 d-flex justify-content-between align-items-center pt-2">
                     <small class="text-muted">
                         <i class="bi bi-shield-check text-success me-1" aria-hidden="true"></i>
-                        El generador asignado debe cubrir siempre al menos la carga vital P1
-                        (<strong th:text="${consumoP1Kw}">0.00</strong> kW).
+                        El generador asignado debe cubrir siempre al menos la carga vital P1 activa
+                        (<strong th:text="${resumen.totalP1Kw}">0.00</strong> kW).
                     </small>
                     <button type="submit" class="btn btn-primary">
                         <i class="bi bi-save me-1" aria-hidden="true"></i>Guardar configuración
@@ -186,7 +216,8 @@
             <div class="alert alert-light border small mb-4">
                 <i class="bi bi-snow text-primary me-2" aria-hidden="true"></i>
                 <strong>Regla de Oro (RNF-03):</strong> toda área de cadena de frío debe clasificarse como
-                <strong>P1 (Vital)</strong> y nunca podrá apagarse durante un plan de deslastre.
+                <strong>P1 (Vital)</strong>, la planta debe mantener siempre al menos un área <strong>P1 activa</strong>
+                y nunca podrá apagarse durante un plan de deslastre.
             </div>
 
             <!-- Formulario nueva área -->
@@ -208,13 +239,13 @@
                 </div>
 
                 <div class="col-md-2">
-                    <label for="nuevaAreaConsumo" class="form-label small fw-semibold">Consumo (kW)</label>
+                    <label for="nuevaAreaConsumo" class="form-label small fw-semibold">Potencia (kW)</label>
                     <input type="number"
                            id="nuevaAreaConsumo"
                            name="consumoKw"
                            class="form-control form-control-sm"
                            step="0.01"
-                           min="0.00"
+                           min="0.01"
                            placeholder="15.00"
                            required>
                 </div>
@@ -248,7 +279,7 @@
                 </div>
             </form>
 
-            <!-- Tabla de áreas -->
+            <!-- Tabla CRUD de áreas -->
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
@@ -256,17 +287,18 @@
                         <th scope="col">Área operativa</th>
                         <th scope="col">Prioridad</th>
                         <th scope="col">Cadena de frío</th>
-                        <th scope="col" class="text-end">Consumo (kW)</th>
+                        <th scope="col">Estado</th>
+                        <th scope="col" class="text-end">Potencia (kW)</th>
                         <th scope="col" class="text-end">Acciones</th>
                     </tr>
                     </thead>
                     <tbody>
                     <tr th:if="${#lists.isEmpty(areas)}">
-                        <td colspan="5" class="text-center text-muted py-4">
+                        <td colspan="6" class="text-center text-muted py-4">
                             No existen áreas configuradas en esta planta.
                         </td>
                     </tr>
-                    <tr th:each="area : ${areas}">
+                    <tr th:each="area : ${areas}" th:classappend="${!area.activo ? 'table-light text-muted' : ''}">
                         <td class="fw-semibold" th:text="${area.nombre}">Área</td>
                         <td>
                             <span class="badge"
@@ -275,20 +307,38 @@
                                       : (area.prioridad.name() == 'P2'
                                       ? 'text-bg-warning'
                                       : (area.prioridad.name() == 'P3'
-                                      ? 'text-bg-info'
+                                      ? 'text-bg-primary'
                                       : 'text-bg-secondary'))}"
                                   th:text="${area.prioridad.name()}">P1</span>
                         </td>
                         <td>
-                            <span th:if="${area.esCadenaFrio}" class="badge text-bg-primary">
+                            <span th:if="${area.esCadenaFrio}" class="badge text-bg-info">
                                 <i class="bi bi-snow me-1" aria-hidden="true"></i>Protegida P1
                             </span>
                             <span th:unless="${area.esCadenaFrio}" class="text-muted small">No</span>
+                        </td>
+                        <td>
+                            <span class="badge"
+                                  th:classappend="${area.activo ? 'text-bg-success' : 'text-bg-secondary'}"
+                                  th:text="${area.activo ? 'Activa' : 'Inactiva'}">Activa</span>
                         </td>
                         <td class="text-end fw-semibold"
                             th:text="${#numbers.formatDecimal(area.consumoKw, 1, 2)}">25.00</td>
                         <td class="text-end">
                             <div class="d-inline-flex gap-1">
+                                <form th:action="@{/planta/areas/{id}/estado(id=${area.id})}"
+                                      method="post"
+                                      class="d-inline">
+                                    <input type="hidden" name="activo" th:value="${!area.activo}">
+                                    <button type="submit"
+                                            class="btn btn-sm"
+                                            th:classappend="${area.activo ? 'btn-outline-warning' : 'btn-outline-success'}">
+                                        <i class="bi"
+                                           th:classappend="${area.activo ? 'bi-pause-circle' : 'bi-play-circle'}"
+                                           aria-hidden="true"></i>
+                                        <span th:text="${area.activo ? 'Desactivar' : 'Activar'}">Desactivar</span>
+                                    </button>
+                                </form>
                                 <button type="button"
                                         class="btn btn-outline-secondary btn-sm btn-editar-area"
                                         data-bs-toggle="modal"
@@ -337,13 +387,13 @@
                                    required>
                         </div>
                         <div class="col-md-6">
-                            <label for="editAreaConsumo" class="form-label fw-semibold">Consumo (kW)</label>
+                            <label for="editAreaConsumo" class="form-label fw-semibold">Potencia (kW)</label>
                             <input type="number"
                                    id="editAreaConsumo"
                                    name="consumoKw"
                                    class="form-control"
                                    step="0.01"
-                                   min="0.00"
+                                   min="0.01"
                                    required>
                         </div>
                         <div class="col-md-6">

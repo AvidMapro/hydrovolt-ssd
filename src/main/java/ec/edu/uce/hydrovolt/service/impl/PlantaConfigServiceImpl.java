@@ -2,6 +2,7 @@ package ec.edu.uce.hydrovolt.service.impl;
 
 import ec.edu.uce.hydrovolt.dto.planta.AreaRequest;
 import ec.edu.uce.hydrovolt.dto.planta.PlantaConfigRequest;
+import ec.edu.uce.hydrovolt.dto.planta.PlantaResumenDto;
 import ec.edu.uce.hydrovolt.exception.BusinessValidationException;
 import ec.edu.uce.hydrovolt.exception.ResourceNotFoundException;
 import ec.edu.uce.hydrovolt.model.Area;
@@ -32,6 +33,8 @@ public class PlantaConfigServiceImpl implements PlantaConfigService {
     private static final Logger LOGGER = LoggerFactory.getLogger(PlantaConfigServiceImpl.class);
     private static final int MAX_LONGITUD_NOMBRE = 100;
     private static final Pattern PATRON_RUC = Pattern.compile("^\\d{13}$");
+    private static final BigDecimal CIEN = new BigDecimal("100");
+    private static final BigDecimal UMBRAL_DIESEL_BAJO = new BigDecimal("20.00");
     private static final String MSG_PLANTA_ID_OBLIGATORIO = "El identificador de la planta es obligatorio.";
     private static final String MSG_AREA_ID_OBLIGATORIO = "El identificador del área es obligatorio.";
 
@@ -53,9 +56,47 @@ public class PlantaConfigServiceImpl implements PlantaConfigService {
 
     @Override
     public Planta obtenerPlantaPrincipal() {
-        return plantaRepository.findFirstByOrderByIdAsc()
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "No existe ninguna planta registrada en el sistema."));
+        return buscarPlantaPrincipal();
+    }
+
+    @Override
+    public PlantaResumenDto obtenerResumenPlanta() {
+        Planta planta = buscarPlantaPrincipal();
+        List<Area> areas = areaRepository.findByPlantaIdOrderByPrioridadAscNombreAsc(planta.getId());
+
+        BigDecimal totalP1 = sumarConsumoActivoPorPrioridad(areas, PrioridadArea.P1);
+        BigDecimal totalP2 = sumarConsumoActivoPorPrioridad(areas, PrioridadArea.P2);
+        BigDecimal totalP3 = sumarConsumoActivoPorPrioridad(areas, PrioridadArea.P3);
+        BigDecimal totalP4 = sumarConsumoActivoPorPrioridad(areas, PrioridadArea.P4);
+        BigDecimal consumoTotal = normalizarEscala(totalP1.add(totalP2).add(totalP3).add(totalP4));
+
+        Generador generador = planta.getGenerador();
+        BigDecimal capacidadGenerador = normalizarEscala(generador.getPotenciaKw());
+        BigDecimal porcentajeCarga = calcularPorcentaje(consumoTotal, capacidadGenerador);
+        BigDecimal porcentajeTanque = calcularPorcentaje(
+                planta.getDieselActualGal(), planta.getCapacidadTanqueGal());
+
+        boolean dieselBajo = porcentajeTanque.compareTo(UMBRAL_DIESEL_BAJO) < 0;
+        boolean sobrecargaTotal = consumoTotal.compareTo(capacidadGenerador) > 0;
+        boolean alertaSobrecargaP1 = totalP1.compareTo(capacidadGenerador) > 0;
+        String mensajeAlertaP1 = alertaSobrecargaP1
+                ? construirMensajeSobrecargaP1(totalP1, generador)
+                : null;
+
+        return new PlantaResumenDto(
+                planta,
+                totalP1,
+                totalP2,
+                totalP3,
+                totalP4,
+                consumoTotal,
+                capacidadGenerador,
+                porcentajeCarga,
+                porcentajeTanque,
+                dieselBajo,
+                sobrecargaTotal,
+                alertaSobrecargaP1,
+                mensajeAlertaP1);
     }
 
     @Override
@@ -72,7 +113,7 @@ public class PlantaConfigServiceImpl implements PlantaConfigService {
         Generador generador = buscarGenerador(request.generadorId());
         Ups ups = request.upsId() != null ? buscarUps(request.upsId()) : null;
 
-        BigDecimal sumaP1 = sumarConsumoP1(plantaId, null);
+        BigDecimal sumaP1 = sumarConsumoP1Activo(plantaId, null);
         validarCapacidadGeneradorParaP1(sumaP1, generador);
 
         planta.setNombre(nombre);
@@ -111,12 +152,13 @@ public class PlantaConfigServiceImpl implements PlantaConfigService {
 
         BigDecimal consumo = normalizarEscala(request.consumoKw());
         if (request.prioridad() == PrioridadArea.P1) {
-            BigDecimal totalP1 = sumarConsumoP1(planta.getId(), null).add(consumo);
+            BigDecimal totalP1 = sumarConsumoP1Activo(planta.getId(), null).add(consumo);
             validarCapacidadGeneradorParaP1(totalP1, planta.getGenerador());
         }
 
         Area area = new Area();
         area.setPlanta(planta);
+        area.setActivo(true);
         aplicarDatosArea(area, nombre, consumo, request);
 
         return areaRepository.save(area);
@@ -144,18 +186,48 @@ public class PlantaConfigServiceImpl implements PlantaConfigService {
                     "Ya existe otra área registrada con el nombre '" + nombre + "' en esta planta.");
         }
 
-        if (existente.getPrioridad() == PrioridadArea.P1 && request.prioridad() != PrioridadArea.P1) {
-            validarMinimoUnAreaP1(plantaId, areaId,
-                    "La planta debe mantener al menos un área vital P1.");
+        if (existente.isActivo()
+                && existente.getPrioridad() == PrioridadArea.P1
+                && request.prioridad() != PrioridadArea.P1) {
+            validarMinimoUnAreaP1Activa(plantaId, areaId,
+                    "La planta debe mantener al menos un área vital P1 activa.");
         }
 
         BigDecimal consumo = normalizarEscala(request.consumoKw());
-        if (request.prioridad() == PrioridadArea.P1) {
-            BigDecimal totalP1 = sumarConsumoP1(plantaId, areaId).add(consumo);
+        if (existente.isActivo() && request.prioridad() == PrioridadArea.P1) {
+            BigDecimal totalP1 = sumarConsumoP1Activo(plantaId, areaId).add(consumo);
             validarCapacidadGeneradorParaP1(totalP1, planta.getGenerador());
         }
 
         aplicarDatosArea(existente, nombre, consumo, request);
+        return areaRepository.save(existente);
+    }
+
+    @Override
+    @Transactional
+    public Area cambiarEstadoArea(Integer areaId, boolean activo) {
+        if (areaId == null || areaId <= 0) {
+            throw new BusinessValidationException(MSG_AREA_ID_OBLIGATORIO);
+        }
+
+        Area existente = buscarArea(areaId);
+        if (existente.isActivo() == activo) {
+            return existente;
+        }
+
+        Integer plantaId = existente.getPlanta().getId();
+        if (!activo && existente.getPrioridad() == PrioridadArea.P1) {
+            validarMinimoUnAreaP1Activa(plantaId, areaId,
+                    "No se puede desactivar la última área vital P1 activa de la planta.");
+        }
+
+        if (activo && existente.getPrioridad() == PrioridadArea.P1) {
+            Planta planta = buscarPlantaConEquipos(plantaId);
+            BigDecimal totalP1 = sumarConsumoP1Activo(plantaId, areaId).add(existente.getConsumoKw());
+            validarCapacidadGeneradorParaP1(totalP1, planta.getGenerador());
+        }
+
+        existente.setActivo(activo);
         return areaRepository.save(existente);
     }
 
@@ -167,9 +239,9 @@ public class PlantaConfigServiceImpl implements PlantaConfigService {
         }
 
         Area existente = buscarArea(areaId);
-        if (existente.getPrioridad() == PrioridadArea.P1) {
-            validarMinimoUnAreaP1(existente.getPlanta().getId(), areaId,
-                    "No se puede eliminar la última área vital P1 de la planta.");
+        if (existente.isActivo() && existente.getPrioridad() == PrioridadArea.P1) {
+            validarMinimoUnAreaP1Activa(existente.getPlanta().getId(), areaId,
+                    "No se puede eliminar la última área vital P1 activa de la planta.");
         }
 
         try {
@@ -180,6 +252,12 @@ public class PlantaConfigServiceImpl implements PlantaConfigService {
             throw new BusinessValidationException(
                     "No se puede eliminar el área porque tiene lecturas o planes asociados.");
         }
+    }
+
+    private Planta buscarPlantaPrincipal() {
+        return plantaRepository.findFirstByOrderByIdAsc()
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "No existe ninguna planta registrada en el sistema."));
     }
 
     private void validarDatosPlanta(Integer plantaId, PlantaConfigRequest request) {
@@ -218,8 +296,8 @@ public class PlantaConfigServiceImpl implements PlantaConfigService {
             throw new BusinessValidationException(MSG_PLANTA_ID_OBLIGATORIO);
         }
         validarNombre(request.nombre(), "nombre del área");
-        if (request.consumoKw() == null || request.consumoKw().compareTo(BigDecimal.ZERO) < 0) {
-            throw new BusinessValidationException("El consumo del área debe ser mayor o igual a 0 kW.");
+        if (request.consumoKw() == null || request.consumoKw().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessValidationException("El consumo del área debe ser mayor que 0 kW.");
         }
         if (request.prioridad() == null) {
             throw new BusinessValidationException("La prioridad del área (P1–P4) es obligatoria.");
@@ -251,29 +329,48 @@ public class PlantaConfigServiceImpl implements PlantaConfigService {
         }
     }
 
-    private void validarMinimoUnAreaP1(Integer plantaId, Integer areaExcluidaId, String mensaje) {
-        long restantes = areaRepository.countByPlantaIdAndPrioridadAndIdNot(
+    private void validarMinimoUnAreaP1Activa(Integer plantaId, Integer areaExcluidaId, String mensaje) {
+        long restantes = areaRepository.countByPlantaIdAndPrioridadAndActivoTrueAndIdNot(
                 plantaId, PrioridadArea.P1, areaExcluidaId);
         if (restantes <= 0) {
             throw new BusinessValidationException(mensaje);
         }
     }
 
-    private BigDecimal sumarConsumoP1(Integer plantaId, Integer areaExcluidaId) {
-        return areaRepository.findByPlantaIdAndPrioridad(plantaId, PrioridadArea.P1).stream()
+    private BigDecimal sumarConsumoP1Activo(Integer plantaId, Integer areaExcluidaId) {
+        return areaRepository.findByPlantaIdAndPrioridadAndActivoTrue(plantaId, PrioridadArea.P1).stream()
                 .filter(area -> areaExcluidaId == null || !areaExcluidaId.equals(area.getId()))
                 .map(Area::getConsumoKw)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
+    private BigDecimal sumarConsumoActivoPorPrioridad(List<Area> areas, PrioridadArea prioridad) {
+        return areas.stream()
+                .filter(Area::isActivo)
+                .filter(area -> area.getPrioridad() == prioridad)
+                .map(Area::getConsumoKw)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal calcularPorcentaje(BigDecimal parte, BigDecimal total) {
+        if (total == null || total.signum() <= 0) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return parte.multiply(CIEN).divide(total, 2, RoundingMode.HALF_UP);
+    }
+
+    private String construirMensajeSobrecargaP1(BigDecimal sumaP1, Generador generador) {
+        return "Sobrecarga vital P1: la suma de áreas P1 activas ("
+                + normalizarEscala(sumaP1)
+                + " kW) supera la potencia nominal del generador "
+                + generador.getMarca() + " " + generador.getModelo()
+                + " (" + normalizarEscala(generador.getPotenciaKw()) + " kW).";
+    }
+
     private void validarCapacidadGeneradorParaP1(BigDecimal sumaP1, Generador generador) {
         if (sumaP1.compareTo(generador.getPotenciaKw()) > 0) {
-            throw new BusinessValidationException(
-                    "Sobrecarga vital P1: la suma de áreas P1 ("
-                            + normalizarEscala(sumaP1)
-                            + " kW) supera la potencia nominal del generador "
-                            + generador.getMarca() + " " + generador.getModelo()
-                            + " (" + normalizarEscala(generador.getPotenciaKw()) + " kW).");
+            throw new BusinessValidationException(construirMensajeSobrecargaP1(sumaP1, generador));
         }
     }
 
