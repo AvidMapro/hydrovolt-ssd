@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="es"
+      xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::section})}">
+<head>
+    <title>Autonomía y Deslastre - HydroVolt-SSD</title>
+</head>
+<body>
+<section>
+    <div class="mb-4">
+        <h1 class="h3 fw-bold mb-1">
+            <i class="bi bi-sliders text-primary me-2" aria-hidden="true"></i>
+            Simulación de Autonomía y Plan de Deslastre (RF-07 / RF-08)
+        </h1>
+        <p class="text-muted small mb-0">
+            Cálculo escalonado P4 → P3 → aprobación explícita P2, garantizando protección total de la cadena de frío (P1).
+        </p>
+    </div>
+
+    <!-- KPIs actuales de la planta -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-6 col-xl-3">
+            <div th:replace="~{layout/base :: kpiCard(
+                'Carga activa actual',
+                ${resumenPlanta.consumoTotalKw + ' kW'},
+                ${resumenPlanta.porcentajeCarga + ' % del generador'},
+                'bi-lightning-charge',
+                ${resumenPlanta.sobrecargaTotal ? 'border-danger' : 'border-primary'})}">
+            </div>
+        </div>
+        <div class="col-md-6 col-xl-3">
+            <div th:replace="~{layout/base :: kpiCard(
+                'Vital P1 protegida',
+                ${resumenPlanta.totalP1Kw + ' kW'},
+                'Nunca se apaga (RNF-03)',
+                'bi-snow',
+                'border-danger')}">
+            </div>
+        </div>
+        <div class="col-md-6 col-xl-3">
+            <div th:replace="~{layout/base :: kpiCard(
+                'Diésel disponible',
+                ${planta.dieselActualGal + ' gal'},
+                ${resumenPlanta.porcentajeTanque + ' % de ' + planta.capacidadTanqueGal + ' gal'},
+                'bi-fuel-pump',
+                ${resumenPlanta.dieselBajo ? 'border-danger' : 'border-success'})}">
+            </div>
+        </div>
+        <div class="col-md-6 col-xl-3">
+            <div th:replace="~{layout/base :: kpiCard(
+                'Generador asignado',
+                ${planta.generador.marca + ' ' + planta.generador.modelo},
+                ${resumenPlanta.capacidadGeneradorKw + ' kW nominales'},
+                'bi-cpu',
+                'border-dark')}">
+            </div>
+        </div>
+    </div>
+
+    <!-- Formulario de simulación -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3">
+            <h2 class="h5 fw-bold mb-0">
+                <i class="bi bi-play-circle text-primary me-2" aria-hidden="true"></i>
+                Parámetros del corte programado
+            </h2>
+        </div>
+        <div class="card-body">
+            <form th:action="@{/simulacion}" method="post" class="row g-3">
+                <input type="hidden" name="plantaId" th:value="${planta.id}">
+
+                <div class="col-md-4">
+                    <label for="inicioCorte" class="form-label fw-semibold">Inicio del corte</label>
+                    <input type="datetime-local"
+                           id="inicioCorte"
+                           name="inicioCorte"
+                           class="form-control"
+                           th:value="${#temporals.format(inicioCorteDefault, 'yyyy-MM-dd''T''HH:mm')}"
+                           required>
+                </div>
+
+                <div class="col-md-2">
+                    <label for="horasCorte" class="form-label fw-semibold">Duración (h)</label>
+                    <input type="number"
+                           id="horasCorte"
+                           name="horasCorte"
+                           class="form-control"
+                           min="1"
+                           max="24"
+                           value="12"
+                           required>
+                    <div class="form-text">1 a 24 horas</div>
+                </div>
+
+                <div class="col-md-2">
+                    <label for="tarifaKwh" class="form-label fw-semibold">Tarifa red ($/kWh)</label>
+                    <input type="number"
+                           id="tarifaKwh"
+                           name="tarifaKwh"
+                           class="form-control"
+                           step="0.0001"
+                           min="0.0001"
+                           value="0.1100"
+                           required>
+                </div>
+
+                <div class="col-md-2">
+                    <label for="precioGalon" class="form-label fw-semibold">Diésel ($/gal)</label>
+                    <input type="number"
+                           id="precioGalon"
+                           name="precioGalon"
+                           class="form-control"
+                           step="0.01"
+                           min="0.01"
+                           value="1.80"
+                           required>
+                </div>
+
+                <div class="col-md-2 d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-calculator me-1" aria-hidden="true"></i>Simular plan
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Resultado de la simulación -->
+    <div th:if="${plan != null}" class="mb-4">
+        <div class="card border-0 shadow-sm mb-4"
+             th:classappend="${plan.estado.name() == 'ALERTA_ROJA'
+                 ? 'semaforo-rojo'
+                 : (plan.estado.name() == 'PENDIENTE_APROBACION_P2'
+                 ? 'semaforo-naranja'
+                 : 'semaforo-verde')}">
+            <div class="card-body p-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div>
+                        <h2 class="h5 fw-bold mb-1">
+                            Resultado del Plan #<span th:text="${plan.planId}">1</span>
+                        </h2>
+                        <small class="text-muted">
+                            Corte de <strong th:text="${plan.horasCorte}">12</strong> h desde
+                            <span th:text="${#temporals.format(plan.inicioCorte, 'dd/MM/yyyy HH:mm')}">01/01/2026 08:00</span>
+                        </small>
+                    </div>
+                    <span class="badge fs-6"
+                          th:classappend="${plan.estado.name() == 'ALERTA_ROJA'
+                              ? 'badge-semaforo-rojo'
+                              : (plan.estado.name() == 'PENDIENTE_APROBACION_P2'
+                              ? 'badge-semaforo-naranja'
+                              : 'badge-semaforo-verde')}"
+                          th:text="${plan.estado.name()}">CON_DESLASTRE</span>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-6 col-lg-3">
+                        <small class="text-muted d-block">Autonomía inicial</small>
+                        <span class="fs-4 fw-bold"
+                              th:text="${#numbers.formatDecimal(plan.autonomiaInicialH, 1, 2) + ' h'}">9.17 h</span>
+                    </div>
+                    <div class="col-6 col-lg-3">
+                        <small class="text-muted d-block">Autonomía final</small>
+                        <span class="fs-4 fw-bold"
+                              th:classappend="${plan.autonomiaFinalH >= plan.horasCorte ? 'text-success' : 'text-danger'}"
+                              th:text="${#numbers.formatDecimal(plan.autonomiaFinalH, 1, 2) + ' h'}">12.82 h</span>
+                    </div>
+                    <div class="col-6 col-lg-3">
+                        <small class="text-muted d-block">Respaldo UPS</small>
+                        <span class="fs-4 fw-bold"
+                              th:text="${plan.autonomiaBateriaMin != null
+                                  ? #numbers.formatDecimal(plan.autonomiaBateriaMin, 1, 1) + ' min'
+                                  : 'N/A'}">3.1 min</span>
+                    </div>
+                    <div class="col-6 col-lg-3">
+                        <small class="text-muted d-block">Diésel restante</small>
+                        <span class="fs-4 fw-bold"
+                              th:classappend="${plan.alertaReabastecimiento ? 'text-danger' : 'text-success'}"
+                              th:text="${#numbers.formatDecimal(plan.dieselRestanteGal, 1, 2) + ' gal'}">7.68 gal</span>
+                    </div>
+                </div>
+
+                <!-- Alertas operativas del plan -->
+                <div th:if="${plan.horaAgotamiento != null}" class="alert alert-danger py-2 mb-2" role="alert">
+                    <i class="bi bi-clock-fill me-2" aria-hidden="true"></i>
+                    <strong>Hora estimada de agotamiento:</strong>
+                    <span th:text="${#temporals.format(plan.horaAgotamiento, 'dd/MM/yyyy HH:mm')}">01/01/2026 12:00</span>
+                    (el combustible se agota antes de finalizar las <span th:text="${plan.horasCorte}">12</span> h de corte).
+                </div>
+
+                <div th:if="${plan.alertaReabastecimiento}"
+                     class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 mb-2"
+                     role="alert">
+                    <span>
+                        <i class="bi bi-fuel-pump-fill me-2" aria-hidden="true"></i>
+                        <strong>Reabastecimiento preventivo:</strong> el tanque quedaría por debajo del 20 % al final del corte.
+                    </span>
+                    <a th:href="@{/pedidos(planId=${plan.planId})}" class="btn btn-sm btn-warning">
+                        Ir a Pedidos Diésel
+                    </a>
+                </div>
+
+                <div th:if="${!#lists.isEmpty(plan.areasApagadas)}" class="small text-muted mt-2">
+                    <strong>Secuencia de apagado aplicada:</strong>
+                    <span th:text="${#strings.listJoin(plan.areasApagadas, ' → ')}">Área 1 → Área 2</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Formulario de aprobación explícita P2 -->
+        <div th:if="${hayP2Pendientes}" class="card border-warning shadow-sm mb-4">
+            <div class="card-header bg-warning-subtle py-3">
+                <h2 class="h5 fw-bold mb-0">
+                    <i class="bi bi-exclamation-diamond-fill text-warning me-2" aria-hidden="true"></i>
+                    Autorización del Jefe de Planta: áreas críticas P2
+                </h2>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted mb-3">
+                    Apagar las áreas P4 y P3 no alcanza para cubrir el corte. Las áreas vitales <strong>P1 (cadena de frío)</strong>
+                    permanecen 100 % protegidas. Seleccione las áreas <strong>P2</strong> que autoriza detener temporalmente:
+                </p>
+
+                <form th:action="@{/simulacion/aprobar-p2}" method="post">
+                    <input type="hidden" name="planId" th:value="${plan.planId}">
+
+                    <div class="list-group mb-3">
+                        <label th:each="pa : ${planAreas}"
+                               th:if="${pa.requiereAprobacion and pa.aprobada == null}"
+                               class="list-group-item d-flex justify-content-between align-items-center">
+                            <span>
+                                <input class="form-check-input me-2"
+                                       type="checkbox"
+                                       name="areasP2AprobadasIds"
+                                       th:value="${pa.areaId}"
+                                       checked>
+                                <span class="badge badge-p2 me-2">P2</span>
+                                <span class="fw-semibold" th:text="${pa.nombreArea}">Área P2</span>
+                            </span>
+                            <span class="badge text-bg-light border"
+                                  th:text="${#numbers.formatDecimal(pa.consumoKw, 1, 2) + ' kW'}">35.00 kW</span>
+                        </label>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input"
+                               type="checkbox"
+                               id="confirmarApagado"
+                               name="confirmarApagado"
+                               value="true"
+                               required>
+                        <label class="form-check-label fw-semibold" for="confirmarApagado">
+                            Confirmo explícitamente el apagado temporal de las áreas P2 seleccionadas.
+                        </label>
+                    </div>
+
+                    <button type="submit" class="btn btn-warning fw-semibold">
+                        <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>
+                        Confirmar apagado P2 y recalcular autonomía
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Tabla de estado en vivo del plan -->
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h5 fw-bold mb-0">
+                    <i class="bi bi-table text-primary me-2" aria-hidden="true"></i>
+                    Estado de áreas en el plan simulado
+                </h2>
+                <span class="badge text-bg-primary" th:text="${#lists.size(planAreas) + ' áreas evaluadas'}">0 áreas</span>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                        <tr>
+                            <th scope="col">Prioridad</th>
+                            <th scope="col">Área operativa</th>
+                            <th scope="col" class="text-end">Consumo (kW)</th>
+                            <th scope="col">Protección</th>
+                            <th scope="col">Estado en el plan</th>
+                            <th scope="col" class="text-center">Orden apagado</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="pa : ${planAreas}"
+                            th:classappend="${pa.apagada ? 'table-secondary text-muted' : ''}">
+                            <td>
+                                <span class="badge"
+                                      th:classappend="${'badge-' + #strings.toLowerCase(pa.prioridad.name())}"
+                                      th:text="${pa.prioridad.name()}">P1</span>
+                            </td>
+                            <td class="fw-semibold" th:text="${pa.nombreArea}">Área</td>
+                            <td class="text-end" th:text="${#numbers.formatDecimal(pa.consumoKw, 1, 2)}">25.00</td>
+                            <td>
+                                <span th:if="${pa.prioridad.name() == 'P1' or pa.esCadenaFrio}"
+                                      class="badge text-bg-info">
+                                    <i class="bi bi-shield-check me-1" aria-hidden="true"></i>Protegida RNF-03
+                                </span>
+                                <span th:unless="${pa.prioridad.name() == 'P1' or pa.esCadenaFrio}"
+                                      class="text-muted small">Deslastrable</span>
+                            </td>
+                            <td>
+                                <span th:if="${pa.apagada}" class="badge text-bg-dark">APAGADA</span>
+                                <span th:if="${!pa.apagada and pa.requiereAprobacion and pa.aprobada == null}"
+                                      class="badge badge-semaforo-naranja">PENDIENTE P2</span>
+                                <span th:if="${!pa.apagada and pa.aprobada == false}"
+                                      class="badge text-bg-warning">ENCENDIDA (RECHAZADA)</span>
+                                <span th:if="${!pa.apagada and (!pa.requiereAprobacion or pa.aprobada == true)}"
+                                      class="badge text-bg-success">ENCENDIDA</span>
+                            </td>
+                            <td class="text-center">
+                                <span th:if="${pa.ordenApagado != null}"
+                                      class="badge text-bg-secondary"
+                                      th:text="${'#' + pa.ordenApagado}">#1</span>
+                                <span th:if="${pa.ordenApagado == null}" class="text-muted">—</span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Vista previa cuando aún no se ejecuta una simulación -->
+    <div th:if="${plan == null}" class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h2 class="h5 fw-bold mb-0">
+                <i class="bi bi-layers text-primary me-2" aria-hidden="true"></i>
+                Áreas configuradas en la planta
+            </h2>
+            <a th:href="@{/planta}" class="btn btn-outline-primary btn-sm">Administrar áreas</a>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                    <tr>
+                        <th scope="col">Prioridad</th>
+                        <th scope="col">Área operativa</th>
+                        <th scope="col">Cadena de frío</th>
+                        <th scope="col">Estado</th>
+                        <th scope="col" class="text-end">Consumo (kW)</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="area : ${areasPlanta}"
+                        th:classappend="${!area.activo ? 'table-light text-muted' : ''}">
+                        <td>
+                            <span class="badge"
+                                  th:classappend="${'badge-' + #strings.toLowerCase(area.prioridad.name())}"
+                                  th:text="${area.prioridad.name()}">P1</span>
+                        </td>
+                        <td class="fw-semibold" th:text="${area.nombre}">Área</td>
+                        <td>
+                            <span th:if="${area.esCadenaFrio}" class="badge text-bg-info">
+                                <i class="bi bi-snow me-1" aria-hidden="true"></i>Sí (P1)
+                            </span>
+                            <span th:unless="${area.esCadenaFrio}" class="text-muted small">No</span>
+                        </td>
+                        <td>
+                            <span class="badge"
+                                  th:classappend="${area.activo ? 'text-bg-success' : 'text-bg-secondary'}"
+                                  th:text="${area.activo ? 'Activa (en simulación)' : 'Inactiva (excluida)'}">Activa</span>
+                        </td>
+                        <td class="text-end fw-semibold"
+                            th:text="${#numbers.formatDecimal(area.consumoKw, 1, 2)}">25.00</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</section>
+</body>
+</html>
