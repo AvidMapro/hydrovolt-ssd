@@ -2,6 +2,7 @@ package ec.edu.uce.hydrovolt.service.impl;
 
 import ec.edu.uce.hydrovolt.dto.simulacion.AprobacionP2Request;
 import ec.edu.uce.hydrovolt.dto.simulacion.PlanApagadoResumenDto;
+import ec.edu.uce.hydrovolt.dto.simulacion.PlanAreaEstadoDto;
 import ec.edu.uce.hydrovolt.dto.simulacion.SimulacionRequest;
 import ec.edu.uce.hydrovolt.exception.BusinessValidationException;
 import ec.edu.uce.hydrovolt.exception.ResourceNotFoundException;
@@ -122,6 +123,19 @@ class DeslastreServiceImplTest {
     }
 
     @Test
+    void conDeslastreSoloP4_alcanzaSinTocarP3() {
+        planta.setDieselActualGal(new BigDecimal("145.00"));
+        prepararMocksSimulacion(planta, areasBase);
+        SimulacionRequest request = new SimulacionRequest(
+                1, INICIO_CORTE, 12, new BigDecimal("0.1100"), new BigDecimal("1.80"));
+
+        PlanApagadoResumenDto resumen = deslastreService.simularPlanApagado(request, USERNAME_JEFE);
+
+        assertEquals(EstadoPlan.CON_DESLASTRE, resumen.estado());
+        assertEquals(2, resumen.areasApagadas().size());
+    }
+
+    @Test
     void sinApagado_dieselSuficiente_noApagaNingunArea() {
         planta.setDieselActualGal(new BigDecimal("250.00"));
         prepararMocksSimulacion(planta, areasBase);
@@ -189,6 +203,34 @@ class DeslastreServiceImplTest {
     }
 
     @Test
+    void aprobarAreasP2_rechazaNoSeleccionadaYMantieneAlertaRojaSiNoAlcanza() {
+        planta.setDieselActualGal(new BigDecimal("40.00"));
+        PlanApagado plan = crearPlanPendiente(planta, jefe, 12);
+        List<PlanArea> planAreas = crearPlanAreasPendientes(plan, areasBase);
+        planAreas.stream()
+                .filter(pa -> pa.getArea().getId().equals(5))
+                .forEach(pa -> pa.setRequiereAprobacion(true));
+
+        when(usuarioRepository.findByUsername(USERNAME_JEFE)).thenReturn(Optional.of(jefe));
+        when(planApagadoRepository.findById(1L)).thenReturn(Optional.of(plan));
+        when(planAreaRepository.findByPlanIdOrderByOrdenApagadoAsc(1L)).thenReturn(planAreas);
+        when(plantaRepository.findWithEquiposById(1)).thenReturn(Optional.of(planta));
+        when(planApagadoRepository.save(any(PlanApagado.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(planAreaRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+
+        PlanApagadoResumenDto resumen = deslastreService.aprobarAreasP2(
+                new AprobacionP2Request(1L, List.of(4), true), USERNAME_JEFE);
+
+        assertEquals(EstadoPlan.ALERTA_ROJA, resumen.estado());
+        assertNotNull(resumen.horaAgotamiento());
+        PlanArea area5 = planAreas.stream()
+                .filter(pa -> pa.getArea().getId().equals(5))
+                .findFirst().orElseThrow();
+        assertEquals(Boolean.FALSE, area5.getAprobada());
+        assertFalse(area5.isApagada());
+    }
+
+    @Test
     void alertaRoja_dieselInsuficienteInclusoSoloP1_calculaAgotamientoYProtegeP1() {
         planta.setDieselActualGal(new BigDecimal("40.00"));
         prepararMocksSimulacion(planta, areasBase);
@@ -209,10 +251,61 @@ class DeslastreServiceImplTest {
     }
 
     @Test
+    void simularPlanApagado_sinAreasP2_marcaAlertaRoja() {
+        planta.setDieselActualGal(new BigDecimal("40.00"));
+        List<Area> sinP2 = areasBase.stream()
+                .filter(a -> a.getPrioridad() != PrioridadArea.P2)
+                .toList();
+        prepararMocksSimulacion(planta, sinP2);
+        SimulacionRequest request = new SimulacionRequest(
+                1, INICIO_CORTE, 12, new BigDecimal("0.1100"), new BigDecimal("1.80"));
+
+        PlanApagadoResumenDto resumen = deslastreService.simularPlanApagado(request, USERNAME_JEFE);
+
+        assertEquals(EstadoPlan.ALERTA_ROJA, resumen.estado());
+        verify(planAreaRepository).saveAll(planAreasCaptor.capture());
+        verificarNingunaP1Apagada(planAreasCaptor.getValue());
+    }
+
+    @Test
+    void obtenerResumenPlan_retornaDatosYSecuenciaApagado() {
+        PlanApagado plan = crearPlanPendiente(planta, jefe, 12);
+        List<PlanArea> planAreas = crearPlanAreasPendientes(plan, areasBase);
+        when(planApagadoRepository.findById(1L)).thenReturn(Optional.of(plan));
+        when(plantaRepository.findWithEquiposById(1)).thenReturn(Optional.of(planta));
+        when(planAreaRepository.findByPlanIdOrderByOrdenApagadoAsc(1L)).thenReturn(planAreas);
+
+        PlanApagadoResumenDto resumen = deslastreService.obtenerResumenPlan(1L);
+
+        assertEquals(1L, resumen.planId());
+        assertEquals(EstadoPlan.PENDIENTE_APROBACION_P2, resumen.estado());
+        assertEquals(4, resumen.areasApagadas().size());
+    }
+
+    @Test
+    void listarDetalleAreasPlan_retornaDtosOrdenadosPorPrioridad() {
+        PlanApagado plan = crearPlanPendiente(planta, jefe, 12);
+        List<PlanArea> planAreas = crearPlanAreasPendientes(plan, areasBase);
+        when(planApagadoRepository.findById(1L)).thenReturn(Optional.of(plan));
+        when(planAreaRepository.findByPlanIdOrderByOrdenApagadoAsc(1L)).thenReturn(planAreas);
+
+        List<PlanAreaEstadoDto> detalle = deslastreService.listarDetalleAreasPlan(1L);
+
+        assertEquals(9, detalle.size());
+        assertEquals(PrioridadArea.P1, detalle.get(0).prioridad());
+        assertTrue(detalle.get(0).esCadenaFrio());
+        PlanAreaEstadoDto p2 = detalle.stream()
+                .filter(d -> d.areaId().equals(4))
+                .findFirst().orElseThrow();
+        assertTrue(p2.requiereAprobacion());
+        assertNull(p2.aprobada());
+        assertFalse(p2.apagada());
+    }
+
+    @Test
     void aprobarAreasP2_intentoApagarP1OCadenaFrio_lanzaExcepcionRnf03() {
         PlanApagado plan = crearPlanPendiente(planta, jefe, 12);
         List<PlanArea> planAreas = crearPlanAreasPendientes(plan, areasBase);
-
         when(usuarioRepository.findByUsername(USERNAME_JEFE)).thenReturn(Optional.of(jefe));
         when(planApagadoRepository.findById(1L)).thenReturn(Optional.of(plan));
         when(planAreaRepository.findByPlanIdOrderByOrdenApagadoAsc(1L)).thenReturn(planAreas);
@@ -226,11 +319,33 @@ class DeslastreServiceImplTest {
     }
 
     @Test
-    void aprobarAreasP2_sinConfirmacionExplicita_lanzaExcepcion() {
-        AprobacionP2Request sinConfirmar = new AprobacionP2Request(1L, List.of(4), false);
+    void aprobarAreasP2_areaNoPerteneceOEsP3OPlanNoPendiente_lanzaExcepcion() {
+        PlanApagado plan = crearPlanPendiente(planta, jefe, 12);
+        List<PlanArea> planAreas = crearPlanAreasPendientes(plan, areasBase);
+        when(usuarioRepository.findByUsername(USERNAME_JEFE)).thenReturn(Optional.of(jefe));
+        when(planApagadoRepository.findById(1L)).thenReturn(Optional.of(plan));
+        when(planAreaRepository.findByPlanIdOrderByOrdenApagadoAsc(1L)).thenReturn(planAreas);
 
         assertThrows(BusinessValidationException.class,
-                () -> deslastreService.aprobarAreasP2(sinConfirmar, USERNAME_JEFE));
+                () -> deslastreService.aprobarAreasP2(new AprobacionP2Request(1L, List.of(999), true), USERNAME_JEFE));
+        assertThrows(BusinessValidationException.class,
+                () -> deslastreService.aprobarAreasP2(new AprobacionP2Request(1L, List.of(6), true), USERNAME_JEFE));
+
+        plan.setEstado(EstadoPlan.CON_DESLASTRE);
+        assertThrows(BusinessValidationException.class,
+                () -> deslastreService.aprobarAreasP2(new AprobacionP2Request(1L, List.of(4), true), USERNAME_JEFE));
+    }
+
+    @Test
+    void aprobarAreasP2_solicitudInvalida_lanzaExcepcion() {
+        assertThrows(BusinessValidationException.class,
+                () -> deslastreService.aprobarAreasP2(null, USERNAME_JEFE));
+        assertThrows(BusinessValidationException.class,
+                () -> deslastreService.aprobarAreasP2(new AprobacionP2Request(0L, List.of(4), true), USERNAME_JEFE));
+        assertThrows(BusinessValidationException.class,
+                () -> deslastreService.aprobarAreasP2(new AprobacionP2Request(1L, List.of(4), false), USERNAME_JEFE));
+        assertThrows(BusinessValidationException.class,
+                () -> deslastreService.aprobarAreasP2(new AprobacionP2Request(1L, List.of(), true), USERNAME_JEFE));
     }
 
     @Test
@@ -264,12 +379,63 @@ class DeslastreServiceImplTest {
     }
 
     @Test
-    void simularPlanApagado_horasFueraDeRango_lanzaExcepcion() {
-        SimulacionRequest invalido = new SimulacionRequest(
-                1, INICIO_CORTE, 25, new BigDecimal("0.1100"), new BigDecimal("1.80"));
-
+    void simularPlanApagado_parametrosInvalidos_lanzaExcepcion() {
         assertThrows(BusinessValidationException.class,
-                () -> deslastreService.simularPlanApagado(invalido, USERNAME_JEFE));
+                () -> deslastreService.simularPlanApagado(null, USERNAME_JEFE));
+        assertThrows(BusinessValidationException.class,
+                () -> deslastreService.simularPlanApagado(
+                        new SimulacionRequest(0, INICIO_CORTE, 8, new BigDecimal("0.1100"), new BigDecimal("1.80")),
+                        USERNAME_JEFE));
+        assertThrows(BusinessValidationException.class,
+                () -> deslastreService.simularPlanApagado(
+                        new SimulacionRequest(1, null, 8, new BigDecimal("0.1100"), new BigDecimal("1.80")),
+                        USERNAME_JEFE));
+        assertThrows(BusinessValidationException.class,
+                () -> deslastreService.simularPlanApagado(
+                        new SimulacionRequest(1, INICIO_CORTE, 25, new BigDecimal("0.1100"), new BigDecimal("1.80")),
+                        USERNAME_JEFE));
+        assertThrows(BusinessValidationException.class,
+                () -> deslastreService.simularPlanApagado(
+                        new SimulacionRequest(1, INICIO_CORTE, 8, BigDecimal.ZERO, new BigDecimal("1.80")),
+                        USERNAME_JEFE));
+        assertThrows(BusinessValidationException.class,
+                () -> deslastreService.simularPlanApagado(
+                        new SimulacionRequest(1, INICIO_CORTE, 8, new BigDecimal("0.1100"), BigDecimal.ZERO),
+                        USERNAME_JEFE));
+        assertThrows(BusinessValidationException.class,
+                () -> deslastreService.simularPlanApagado(
+                        new SimulacionRequest(1, INICIO_CORTE, 8, new BigDecimal("0.1100"), new BigDecimal("1.80")),
+                        " "));
+    }
+
+    @Test
+    void simularPlanApagado_sinAreaP1Activa_lanzaExcepcion() {
+        List<Area> sinP1 = areasBase.stream()
+                .filter(a -> a.getPrioridad() != PrioridadArea.P1)
+                .toList();
+        when(usuarioRepository.findByUsername(USERNAME_JEFE)).thenReturn(Optional.of(jefe));
+        when(plantaRepository.findWithEquiposById(1)).thenReturn(Optional.of(planta));
+        when(areaRepository.findByPlantaIdOrderByPrioridadAscNombreAsc(1)).thenReturn(sinP1);
+
+        SimulacionRequest request = new SimulacionRequest(
+                1, INICIO_CORTE, 8, new BigDecimal("0.1100"), new BigDecimal("1.80"));
+        assertThrows(BusinessValidationException.class,
+                () -> deslastreService.simularPlanApagado(request, USERNAME_JEFE));
+    }
+
+    @Test
+    void simularPlanApagado_usuarioInvalidoOInactivo_lanzaExcepcion() {
+        SimulacionRequest request = new SimulacionRequest(
+                1, INICIO_CORTE, 8, new BigDecimal("0.1100"), new BigDecimal("1.80"));
+
+        when(usuarioRepository.findByUsername("desconocido")).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class,
+                () -> deslastreService.simularPlanApagado(request, "desconocido"));
+
+        jefe.setActivo(false);
+        when(usuarioRepository.findByUsername(USERNAME_JEFE)).thenReturn(Optional.of(jefe));
+        assertThrows(BusinessValidationException.class,
+                () -> deslastreService.simularPlanApagado(request, USERNAME_JEFE));
     }
 
     @Test
@@ -281,6 +447,15 @@ class DeslastreServiceImplTest {
 
         assertThrows(ResourceNotFoundException.class,
                 () -> deslastreService.simularPlanApagado(request, USERNAME_JEFE));
+    }
+
+    @Test
+    void obtenerResumenPlan_planIdInvalidoOInexistente_lanzaExcepcion() {
+        assertThrows(BusinessValidationException.class, () -> deslastreService.obtenerResumenPlan(null));
+        assertThrows(BusinessValidationException.class, () -> deslastreService.obtenerResumenPlan(0L));
+
+        when(planApagadoRepository.findById(99L)).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> deslastreService.obtenerResumenPlan(99L));
     }
 
     private void prepararMocksSimulacion(Planta plantaActiva, List<Area> areas) {

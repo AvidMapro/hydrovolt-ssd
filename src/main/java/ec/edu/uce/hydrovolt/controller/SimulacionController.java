@@ -33,6 +33,7 @@ import java.util.List;
 public class SimulacionController {
 
     private static final String REDIRECT_SIMULACION = "redirect:/simulacion";
+    private static final String QUERY_PLAN_ID = "?planId=";
     private static final String ATTR_EXITO = "mensajeExito";
     private static final String ATTR_ERROR = "mensajeError";
     private static final String ATTR_ADVERTENCIA = "mensajeAdvertencia";
@@ -87,8 +88,7 @@ public class SimulacionController {
 
         PlanApagadoResumenDto plan = deslastreService.simularPlanApagado(request, auth.getName());
         asignarMensajeResultado(plan, redirectAttributes);
-        redirectAttributes.addAttribute("planId", plan.planId());
-        return REDIRECT_SIMULACION;
+        return REDIRECT_SIMULACION + QUERY_PLAN_ID + plan.planId();
     }
 
     @PostMapping("/aprobar-p2")
@@ -101,15 +101,14 @@ public class SimulacionController {
             redirectAttributes.addFlashAttribute(
                     ATTR_ERROR, "Seleccione al menos un área P2 y confirme explícitamente el apagado.");
             if (request != null && request.planId() != null) {
-                redirectAttributes.addAttribute("planId", request.planId());
+                return REDIRECT_SIMULACION + QUERY_PLAN_ID + request.planId();
             }
             return REDIRECT_SIMULACION;
         }
 
         PlanApagadoResumenDto plan = deslastreService.aprobarAreasP2(request, auth.getName());
         asignarMensajeResultado(plan, redirectAttributes);
-        redirectAttributes.addAttribute("planId", plan.planId());
-        return REDIRECT_SIMULACION;
+        return REDIRECT_SIMULACION + QUERY_PLAN_ID + plan.planId();
     }
 
     @GetMapping("/{planId}/hoja-ruta")
