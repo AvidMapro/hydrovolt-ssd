@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="es"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::section})}">
+
+<head>
+    <title>Semaforo Nacional | HydroVolt-SSD</title>
+</head>
+
+<body>
+<section>
+
+    <div class="d-flex flex-wrap justify-content-between
+                align-items-center gap-3 mb-4">
+
+        <div>
+            <h1 class="h3 fw-bold">
+                <i class="bi bi-stoplights text-primary me-2"></i>
+                Sem&aacute;foro Nacional
+            </h1>
+
+            <p class="text-muted mb-0">
+                Monitoreo de reservas hidroenerg&eacute;ticas
+                y pron&oacute;stico de precipitaciones.
+            </p>
+        </div>
+
+        <a th:href="@{/admin/semaforo}"
+           sec:authorize="hasRole('ADMIN')"
+           class="btn btn-primary">
+            <i class="bi bi-gear me-2"></i>
+            Configurar sem&aacute;foro
+        </a>
+        <a th:href="@{/embalses}"
+           sec:authorize="hasRole('ADMIN')"
+           class="btn btn-outline-primary">
+            <i class="bi bi-water me-2"></i>
+            Gestionar embalses
+        </a>
+
+    </div>
+
+    <div class="alert alert-info">
+        <i class="bi bi-info-circle me-2"></i>
+        Modelo acad&eacute;mico de apoyo a la decisi&oacute;n.
+        No representa una predicci&oacute;n oficial
+        de cortes el&eacute;ctricos.
+    </div>
+
+    <div th:if="${#lists.isEmpty(resumenes)}"
+         class="alert alert-warning">
+        No existen embalses disponibles para consultar.
+    </div>
+
+    <!-- Estado de cada embalse -->
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-xl-6"
+             th:each="resumen : ${resumenes}">
+
+            <div class="card shadow-sm h-100"
+                 th:classappend="${resumen.color != null
+                    ? 'semaforo-' +
+                      #strings.toLowerCase(resumen.color.name())
+                    : ''}">
+
+                <div class="card-body">
+
+                    <div class="d-flex justify-content-between
+                                align-items-center mb-3">
+
+                        <h2 class="h5 fw-bold mb-0"
+                            th:text="${resumen.nombreEmbalse}">
+                            Embalse
+                        </h2>
+
+                        <span th:if="${resumen.color != null}"
+                              class="badge"
+                              th:classappend="${'badge-semaforo-' +
+                                  #strings.toLowerCase(resumen.color.name())}"
+                              th:text="${resumen.color}">
+                        </span>
+
+                        <span th:if="${resumen.color == null}"
+                              class="badge text-bg-secondary">
+                            Sin informaci&oacute;n
+                        </span>
+
+                    </div>
+
+                    <div class="row g-3">
+
+                        <div class="col-6">
+
+                            <small class="text-muted">
+                                D&iacute;as de reserva
+                            </small>
+
+                            <div class="display-6 fw-bold"
+                                 th:text="${resumen.diasReserva == null
+                                    ? 'N/D'
+                                    : (resumen.perdidaDiariaHm3 != null
+                                       and resumen.perdidaDiariaHm3.signum() <= 0
+                                       ? 'Recuperacion'
+                                       : resumen.diasReserva)}">
+                            </div>
+
+                        </div>
+
+                        <div class="col-6">
+
+                            <small class="text-muted">
+                                Lluvia prevista en 7 d&iacute;as
+                            </small>
+
+                            <div class="h3 fw-bold mt-2"
+                                 th:text="${resumen.lluvia7dMm != null
+                                    ? resumen.lluvia7dMm + ' mm'
+                                    : 'N/D'}">
+                            </div>
+
+                            <span th:if="${resumen.lluviaEstimada}"
+                                  class="badge text-bg-warning">
+                                Dato estimado
+                            </span>
+
+                        </div>
+
+                    </div>
+
+                    <hr>
+
+                    <div class="row g-3">
+
+                        <div class="col-6">
+                            <small class="text-muted">Cota (m)</small>
+                            <div class="fw-semibold"
+                                 th:text="${resumen.cotaMsnm != null
+                                    ? resumen.cotaMsnm : 'N/D'}">
+                            </div>
+                        </div>
+
+                        <div class="col-6">
+                            <small class="text-muted">
+                                Agua &uacute;til (hm&sup3;)
+                            </small>
+                            <div class="fw-semibold"
+                                 th:text="${resumen.aguaUtilHm3 != null
+                                    ? resumen.aguaUtilHm3 : 'N/D'}">
+                            </div>
+                        </div>
+
+                        <div class="col-6">
+                            <small class="text-muted">
+                                &Uacute;ltima lectura hidr&aacute;ulica
+                            </small>
+                            <div class="fw-semibold"
+                                 th:text="${resumen.fechaUltimaLectura != null
+                                    ? #temporals.format(
+                                      resumen.fechaUltimaLectura,
+                                      'dd/MM/yyyy')
+                                    : 'N/D'}">
+                            </div>
+                        </div>
+
+                        <div class="col-6">
+                            <small class="text-muted">
+                                Horas de corte referenciales
+                            </small>
+                            <div class="fw-semibold"
+                                 th:text="${resumen.horasCorteMin != null
+                                    and resumen.horasCorteMax != null
+                                    ? resumen.horasCorteMin + ' - ' +
+                                      resumen.horasCorteMax + ' h'
+                                    : 'N/D'}">
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <div class="bg-light border rounded p-3 mt-3">
+
+                        <small class="fw-semibold">
+                            Evaluaci&oacute;n del sistema
+                        </small>
+
+                        <p class="small mb-1 mt-1"
+                           th:text="${resumen.mensajeEstado}">
+                        </p>
+
+                        <small class="text-muted"
+                               th:text="${resumen.tendenciaHidrologica}">
+                        </small>
+
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Reglas configuradas -->
+
+    <div class="card shadow-sm">
+
+        <div class="card-header bg-white py-3">
+            <h2 class="h5 mb-0">
+                <i class="bi bi-list-check text-primary me-2"></i>
+                Reglas de clasificaci&oacute;n hidr&aacute;ulica
+            </h2>
+        </div>
+
+        <div class="card-body">
+
+            <p class="small text-muted">
+                La clasificaci&oacute;n inicial utiliza los d&iacute;as
+                de reserva. El motor puede incrementar el riesgo
+                cuando existe precipitaci&oacute;n baja y los datos
+                se encuentran vigentes.
+            </p>
+
+            <div class="table-responsive">
+
+                <table class="table table-hover align-middle mb-0">
+
+                    <thead class="table-light">
+                    <tr>
+                        <th>Estado</th>
+                        <th>Reserva m&iacute;nima</th>
+                        <th>Reserva m&aacute;xima</th>
+                        <th>Horas referenciales</th>
+                    </tr>
+                    </thead>
+
+                    <tbody>
+
+                    <tr th:each="regla : ${reglas}">
+
+                        <td>
+                            <span class="badge"
+                                  th:classappend="${'badge-semaforo-' +
+                                      #strings.toLowerCase(regla.color.name())}"
+                                  th:text="${regla.color}">
+                            </span>
+                        </td>
+
+                        <td th:text="${regla.diasMin}"></td>
+
+                        <td th:text="${regla.diasMax != null
+                            ? regla.diasMax : 'Sin limite'}">
+                        </td>
+
+                        <td th:text="${regla.horasCorteMin + ' - ' +
+                                      regla.horasCorteMax + ' h'}">
+                        </td>
+
+                    </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+        </div>
+    </div>
+
+</section>
+</body>
+</html>

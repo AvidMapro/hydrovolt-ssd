@@ -24,6 +24,21 @@ class SemaforoServiceImplTest {
     @Mock
     private ReglaSemaforoRepository reglaSemaforoRepository;
 
+    @Mock
+    private ec.edu.uce.hydrovolt.repository.EmbalseRepository embalseRepository;
+
+    @Mock
+    private ec.edu.uce.hydrovolt.repository.LecturaEmbalseRepository lecturaEmbalseRepository;
+
+    @Mock
+    private ec.edu.uce.hydrovolt.repository.LecturaClimaticaRepository lecturaClimaticaRepository;
+
+    @Mock
+    private ec.edu.uce.hydrovolt.service.ConfiguracionClimaticaService configuracionClimaticaService;
+
+    @Mock
+    private MotorSemaforo motorSemaforo;
+
     @InjectMocks
     private SemaforoServiceImpl service;
 

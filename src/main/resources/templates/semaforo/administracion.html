@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="es"
+      xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::section})}">
+
+<head>
+    <title>Configuracion del Semaforo | HydroVolt-SSD</title>
+</head>
+
+<body>
+<section>
+
+    <div class="d-flex flex-wrap justify-content-between
+                align-items-center gap-3 mb-4">
+
+        <div>
+            <h1 class="h3 fw-bold">
+                <i class="bi bi-gear text-primary me-2"></i>
+                Configuraci&oacute;n del sem&aacute;foro
+            </h1>
+
+            <p class="text-muted mb-0">
+                Administraci&oacute;n de par&aacute;metros
+                hidroenerg&eacute;ticos y clim&aacute;ticos.
+            </p>
+        </div>
+
+        <a th:href="@{/planta/semaforo}"
+           class="btn btn-outline-primary">
+            <i class="bi bi-stoplights me-2"></i>
+            Consultar sem&aacute;foro
+        </a>
+
+    </div>
+
+    <div class="alert alert-info">
+        <i class="bi bi-info-circle me-2"></i>
+        Los par&aacute;metros corresponden a un modelo
+        acad&eacute;mico configurable. No constituyen
+        pron&oacute;sticos oficiales de racionamiento.
+    </div>
+
+
+
+
+
+
+
+    <!-- Actualizacion climatica -->
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-white py-3">
+            <h2 class="h5 mb-0">
+                <i class="bi bi-cloud-rain text-primary me-2"></i>
+                Actualizaci&oacute;n del pron&oacute;stico
+            </h2>
+        </div>
+
+        <div class="card-body">
+
+            <p class="text-muted small">
+                Consulte Open-Meteo para obtener la precipitaci&oacute;n
+                acumulada prevista durante los pr&oacute;ximos siete d&iacute;as.
+                Si la consulta falla, se utilizar&aacute; el respaldo
+                hist&oacute;rico disponible.
+            </p>
+
+            <div class="row g-3">
+
+                <div class="col-md-6"
+                     th:each="resumen : ${resumenes}">
+
+                    <div class="border rounded p-3 h-100">
+
+                        <h3 class="h5 fw-bold"
+                            th:text="${resumen.nombreEmbalse}">
+                        </h3>
+
+                        <div class="h3"
+                             th:text="${resumen.lluvia7dMm != null
+                                ? resumen.lluvia7dMm + ' mm'
+                                : 'N/D'}">
+                        </div>
+
+                        <p class="small text-muted"
+                           th:text="${resumen.tendenciaHidrologica}">
+                        </p>
+
+                        <form th:action="@{/admin/semaforo/clima/{id}
+                              (id=${resumen.embalseId})}"
+                              method="post">
+
+                            <button type="submit"
+                                    class="btn btn-primary w-100">
+
+                                <i class="bi bi-arrow-clockwise me-2"></i>
+                                Actualizar pron&oacute;stico
+
+                            </button>
+
+                        </form>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Reglas hidraulicas -->
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-white py-3">
+
+            <h2 class="h5 mb-0">
+                <i class="bi bi-sliders text-primary me-2"></i>
+                Reglas de clasificaci&oacute;n hidr&aacute;ulica
+            </h2>
+
+        </div>
+
+        <div class="card-body">
+
+            <div class="alert alert-warning small">
+                Al modificar los l&iacute;mites de una regla,
+                el sistema ajustar&aacute; los l&iacute;mites vecinos
+                para evitar vac&iacute;os o superposiciones.
+                Guarde una regla a la vez.
+            </div>
+
+            <div class="row g-3">
+
+                <div class="col-xl-6"
+                     th:each="regla : ${reglas}">
+
+                    <form th:action="@{/admin/semaforo/reglas/{id}
+                          (id=${regla.id})}"
+                          method="post"
+                          class="border rounded p-3 h-100">
+
+                        <input type="hidden"
+                               name="color"
+                               th:value="${regla.color}">
+
+                        <span class="badge mb-3"
+                              th:classappend="${'badge-semaforo-' +
+                                  #strings.toLowerCase(regla.color.name())}"
+                              th:text="${regla.color}">
+                        </span>
+
+                        <div class="row g-3">
+
+                            <div class="col-6">
+
+                                <label class="form-label"
+                                       th:for="${'min-' + regla.id}">
+                                    Reserva m&iacute;nima (d&iacute;as)
+                                </label>
+
+                                <input type="number"
+                                       class="form-control"
+                                       th:id="${'min-' + regla.id}"
+                                       name="diasMin"
+                                       th:value="${regla.diasMin}"
+                                       th:readonly="${regla.color.name() == 'ROJO'}"
+                                       min="0"
+                                       max="999.99"
+                                       step="0.01"
+                                       required>
+
+                            </div>
+
+                            <div class="col-6">
+
+                                <label class="form-label"
+                                       th:for="${'max-' + regla.id}">
+                                    Reserva m&aacute;xima (d&iacute;as)
+                                </label>
+
+                                <input type="number"
+                                       class="form-control"
+                                       th:id="${'max-' + regla.id}"
+                                       name="diasMax"
+                                       th:value="${regla.diasMax}"
+                                       th:if="${regla.color.name() != 'VERDE'}"
+                                       min="0"
+                                       max="999.99"
+                                       step="0.01"
+                                       required>
+
+                                <input type="text"
+                                       class="form-control"
+                                       th:id="${'max-' + regla.id}"
+                                       th:if="${regla.color.name() == 'VERDE'}"
+                                       value="Sin limite"
+                                       disabled>
+
+                            </div>
+
+                            <div class="col-6">
+
+                                <label class="form-label"
+                                       th:for="${'horasMin-' + regla.id}">
+                                    Horas m&iacute;nimas
+                                </label>
+
+                                <input type="number"
+                                       class="form-control"
+                                       th:id="${'horasMin-' + regla.id}"
+                                       name="horasCorteMin"
+                                       th:value="${regla.horasCorteMin}"
+                                       min="0"
+                                       max="24"
+                                       required>
+
+                            </div>
+
+                            <div class="col-6">
+
+                                <label class="form-label"
+                                       th:for="${'horasMax-' + regla.id}">
+                                    Horas m&aacute;ximas
+                                </label>
+
+                                <input type="number"
+                                       class="form-control"
+                                       th:id="${'horasMax-' + regla.id}"
+                                       name="horasCorteMax"
+                                       th:value="${regla.horasCorteMax}"
+                                       min="0"
+                                       max="24"
+                                       required>
+
+                            </div>
+
+                            <div class="col-12">
+
+                                <button type="submit"
+                                        class="btn btn-outline-primary w-100">
+
+                                    <i class="bi bi-save me-2"></i>
+                                    Guardar regla
+
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                    </form>
+
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Configuracion climatica -->
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-white py-3">
+
+            <h2 class="h5 mb-0">
+                <i class="bi bi-cloud-sun text-primary me-2"></i>
+                Configuraci&oacute;n clim&aacute;tica
+            </h2>
+
+        </div>
+
+        <div class="card-body">
+
+            <form th:action="@{/admin/semaforo/configuracion}"
+                  method="post">
+
+                <div class="row g-3">
+
+                    <div class="col-md-6">
+
+                        <label for="lluviaBaja" class="form-label">
+                            Umbral de lluvia baja (mm)
+                        </label>
+
+                        <input type="number"
+                               id="lluviaBaja"
+                               name="lluviaBajaUmbralMm"
+                               class="form-control"
+                               th:value="${configuracion.lluviaBajaUmbralMm}"
+                               min="0"
+                               max="99999.99"
+                               step="0.01"
+                               required>
+
+                        <div class="form-text">
+                            Por debajo de este valor puede aumentar el riesgo.
+                        </div>
+
+                    </div>
+
+                    <div class="col-md-6">
+
+                        <label for="lluviaAlta" class="form-label">
+                            Umbral de lluvia alta (mm)
+                        </label>
+
+                        <input type="number"
+                               id="lluviaAlta"
+                               name="lluviaAltaUmbralMm"
+                               class="form-control"
+                               th:value="${configuracion.lluviaAltaUmbralMm}"
+                               min="0.01"
+                               max="99999.99"
+                               step="0.01"
+                               required>
+
+                        <div class="form-text">
+                            Debe ser superior al umbral de lluvia baja.
+                        </div>
+
+                    </div>
+
+                    <div class="col-md-6">
+
+                        <label for="vigenciaHidraulica"
+                               class="form-label">
+                            Vigencia hidr&aacute;ulica (d&iacute;as)
+                        </label>
+
+                        <input type="number"
+                               id="vigenciaHidraulica"
+                               name="vigenciaHidraulicaDias"
+                               class="form-control"
+                               th:value="${configuracion.vigenciaHidraulicaDias}"
+                               min="1"
+                               step="1"
+                               required>
+
+                    </div>
+
+                    <div class="col-md-6">
+
+                        <label for="vigenciaClimatica"
+                               class="form-label">
+                            Vigencia clim&aacute;tica (horas)
+                        </label>
+
+                        <input type="number"
+                               id="vigenciaClimatica"
+                               name="vigenciaClimaticaHoras"
+                               class="form-control"
+                               th:value="${configuracion.vigenciaClimaticaHoras}"
+                               min="1"
+                               step="1"
+                               required>
+
+                    </div>
+
+                    <div class="col-12 text-end">
+
+                        <button type="submit"
+                                class="btn btn-success">
+
+                            <i class="bi bi-save me-2"></i>
+                            Guardar configuraci&oacute;n
+
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </form>
+
+        </div>
+    </div>
+
+</section>
+</body>
+</html>
